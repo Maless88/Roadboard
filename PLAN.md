@@ -82,6 +82,8 @@
 ## AI Assistant
 
 - [x] AI-chatbot-foundation — Chatbot multi-provider (OpenAI / Anthropic / Ollama) per-utente
+- [ ] feat-tool-approval-store-api — HITL permessi-tool agente: store, API core-api e tool MCP di approvazione
+- [ ] feat-tool-approval-bridge-ui — HITL permessi-tool agente: wiring bridge, catena timeout e UI di approvazione
 
 ## Project Discovery
 
@@ -111,3 +113,7 @@
 
 - [x] enh-analyst-reeval-from-scratch — Analyst rivaluta il diff corrente da zero (no carry-over)
 - [x] enh-worktree-per-task-review — Worktree per-task per isolare il diff di review-output
+
+## Memory — Governance deterministica
+
+- [ ] enh-memory-audit-current-state — Audit agent_memories + memory_entries e golden-set di casi reali
