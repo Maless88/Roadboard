@@ -22,10 +22,10 @@ or proposing work, Codex must verify the current project state:
    - `tasks/done/` contains Worker prompts declared complete.
 5. Run `git status --short` before making claims about repository state.
 
-To list which `tasks/todo/` prompts are approved (spawnable) vs pending review:
+To list which `tasks/todo/` prompts are approved (spawnable) vs pending review, check each prompt's frontmatter `status` field directly:
 
 ```bash
-pnpm agent:workflow ready
+grep -l '^status: approved' tasks/todo/*.md
 ```
 
 ## Analyst review protocol
@@ -53,7 +53,7 @@ For a prompt in `tasks/run/` with `output_status: pending`, the Analyst:
 
 Default to `changes-requested` when the diff is incomplete, off-scope, or unverifiable. After 3 rounds → `output_status: blocked-review`, escalate to the developer.
 
-Only after `output_status: approved` may `promote` move the file `run/`→`done/`, and only if a re-executed build and tests both pass and any required evidence exists. The Analyst does not run `promote` and does not move lifecycle files.
+Only after `output_status: approved` may the file move `run/`→`done/` — done manually by the Architect, and only if a re-executed build and tests both pass and any required evidence exists. The Analyst does not move lifecycle files.
 
 ## What the Analyst does NOT do
 
@@ -63,5 +63,5 @@ Only after `output_status: approved` may `promote` move the file `run/`→`done/
 - Update RoadBoard task status.
 - Spawn Worker or Analyst subagents.
 - Overwrite prior review rounds (prompt review OR output review).
-- Move a prompt to `tasks/done/` or run `promote` — that is the CLI's gated path.
+- Move a prompt to `tasks/done/` — that is the Architect's gated, manual path.
 - Create Worker prompts in `tasks/todo/` — Claude Architect owns prompt creation after verifying repo state, RoadBoard, `PLAN.md`, docs, and source.
