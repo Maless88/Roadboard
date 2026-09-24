@@ -10,6 +10,15 @@ const AUTH_ACCESS_PORT = optionalEnv("AUTH_ACCESS_PORT", "4002");
 const AUTH_URL = `http://${AUTH_ACCESS_HOST}:${AUTH_ACCESS_PORT}`;
 
 
+export interface ToolApprovalState {
+  id: string;
+  status: "pending" | "approved" | "denied" | "expired";
+  reason: string | null;
+  decidedAt: string | null;
+  expiresAt: string;
+}
+
+
 export class CoreApiClient {
 
   private readonly token: string;
@@ -862,6 +871,47 @@ export class CoreApiClient {
     const res = await fetch(`${BASE_URL}/notifications`, { method: "POST", headers: this.headers(), body: JSON.stringify(data) });
     if (!res.ok) throw new Error(`core-api notify failed: ${res.status} ${await res.text()}`);
     return res.json() as Promise<unknown>;
+  }
+
+
+  /** Create a pending tool-permission request owned by the token's user. 429 → rateLimited. */
+  async createToolApproval(data: {
+    toolName: string;
+    toolInput: Record<string, unknown>;
+    agentSlug?: string;
+    projectId?: string;
+    timeoutSec: number;
+  }): Promise<{ id: string } | { rateLimited: true }> {
+
+    const res = await fetch(`${BASE_URL}/tool-approvals`, {
+      method: "POST",
+      headers: this.headers(),
+      body: JSON.stringify(data),
+    });
+
+    if (res.status === 429) {
+      return { rateLimited: true };
+    }
+
+    if (!res.ok) {
+      throw new Error(`core-api createToolApproval failed: ${res.status}`);
+    }
+
+    return res.json() as Promise<{ id: string }>;
+  }
+
+
+  async getToolApproval(id: string): Promise<ToolApprovalState> {
+
+    const res = await fetch(`${BASE_URL}/tool-approvals/${encodeURIComponent(id)}`, {
+      headers: this.headers(),
+    });
+
+    if (!res.ok) {
+      throw new Error(`core-api getToolApproval failed: ${res.status}`);
+    }
+
+    return res.json() as Promise<ToolApprovalState>;
   }
 
 

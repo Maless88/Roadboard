@@ -19,6 +19,7 @@ import { OpsModule } from "./modules/ops/ops.module";
 import { AgentsModule } from "./modules/agents/agents.module";
 import { SchedulingModule } from "./modules/scheduling/scheduling.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
+import { ToolApprovalsModule } from "./modules/tool-approvals/tool-approvals.module";
 
 
 @Module({
@@ -42,6 +43,7 @@ import { NotificationsModule } from "./modules/notifications/notifications.modul
     AgentsModule,
     SchedulingModule,
     NotificationsModule,
+    ToolApprovalsModule,
   ],
 })
 export class AppModule {}

@@ -82,7 +82,7 @@
 ## AI Assistant
 
 - [x] AI-chatbot-foundation — Chatbot multi-provider (OpenAI / Anthropic / Ollama) per-utente
-- [ ] feat-tool-approval-store-api — HITL permessi-tool agente: store, API core-api e tool MCP di approvazione
+- [x] feat-tool-approval-store-api — HITL permessi-tool agente: store, API core-api e tool MCP di approvazione
 - [ ] feat-tool-approval-bridge-ui — HITL permessi-tool agente: wiring bridge, catena timeout e UI di approvazione
 
 ## Project Discovery
@@ -116,4 +116,4 @@
 
 ## Memory — Governance deterministica
 
-- [ ] enh-memory-audit-current-state — Audit agent_memories + memory_entries e golden-set di casi reali
+- [x] enh-memory-audit-current-state — Audit agent_memories + memory_entries e golden-set di casi reali

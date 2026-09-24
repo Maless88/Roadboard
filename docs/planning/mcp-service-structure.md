@@ -59,7 +59,7 @@ apps/mcp-service/
   tsconfig.json
 ```
 
-Tool profiles (`workflow`=21, `atlas`=16, `personal`=13, `full`=50, default `full`) are computed from the single tool catalogue in `main.ts`; see `docs/mcp-client-setup.md#tool-profiles`.
+Tool profiles (`workflow`=21, `atlas`=16, `personal`=13, `full`=51, default `full`) are computed from the single tool catalogue in `main.ts`; see `docs/mcp-client-setup.md#tool-profiles`.
 
 The sections below describe the target modular layout this monolith should evolve toward — not the current state.
 
@@ -287,7 +287,7 @@ Recommended request flow:
 
 ## Recommended Tool Classes For MVP
 
-The lists below are illustrative, not exhaustive — the real catalogue is 50 tools (`full` profile) defined in `apps/mcp-service/src/main.ts`, spanning several more families than originally scoped here: project/task/phase/memory/decision CRUD, handoff/summary workflow tools, the architecture/CodeFlow graph family (`get_architecture_map`, `create_architecture_node`, `create_architecture_edge`, `ingest_architecture`, ...), skills (`list_skills`, `attach_skill`, `sync_skills_catalog`, ...), inbox/notifications (`read_inbox`, `create_draft`, `notify`, ...), and scheduling (`create_scheduled_activity`, `create_reminder`, `list_scheduled_activities`, ...).
+The lists below are illustrative, not exhaustive — the real catalogue is 51 tools (`full` profile) defined in `apps/mcp-service/src/main.ts`, spanning several more families than originally scoped here: project/task/phase/memory/decision CRUD, handoff/summary workflow tools, the architecture/CodeFlow graph family (`get_architecture_map`, `create_architecture_node`, `create_architecture_edge`, `ingest_architecture`, ...), skills (`list_skills`, `attach_skill`, `sync_skills_catalog`, ...), inbox/notifications (`read_inbox`, `create_draft`, `notify`, ...), and scheduling (`create_scheduled_activity`, `create_reminder`, `list_scheduled_activities`, ...).
 
 ### Read tools (examples)
 - `get_project`

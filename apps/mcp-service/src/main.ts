@@ -10,6 +10,11 @@ import {
 import { optionalEnv } from "@roadboard/config";
 import { checkLegacyTitle } from "@roadboard/mcp-contracts";
 import { CoreApiClient } from "./clients/core-api.client.js";
+import {
+  EMPTY_TOOL_CALL_CONTEXT,
+  requestToolApproval,
+  type ToolCallContext,
+} from "./tool-approval.js";
 
 
 const CORE_API_HOST = optionalEnv("CORE_API_HOST", "localhost");
@@ -918,6 +923,20 @@ TITLE NAMING CONVENTION: Phase title MUST follow the format "Area — descriptio
     description: "Permanently delete a scheduled activity.",
     inputSchema: { type: "object" as const, properties: { id: { type: "string" } }, required: ["id"] },
   },
+  {
+    name: "approve_tool_permission",
+    description:
+      "Permission prompt tool for Claude Code (--permission-prompt-tool). Asks the human owner of this token to approve a tool call and blocks until they decide in the web app or the request times out. Returns {behavior:'allow',updatedInput} or {behavior:'deny',message}. Not meant to be called directly.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        tool_name: { type: "string", description: "Name of the tool awaiting permission." },
+        input: { type: "object", description: "The tool's input, as requested by the model." },
+        tool_use_id: { type: "string", description: "Tool use id assigned by Claude Code." },
+      },
+      required: ["tool_name", "input"],
+    },
+  },
 ];
 
 const TOOL_PROFILE_NAMES: Record<ToolProfile, readonly string[]> = {
@@ -1041,6 +1060,8 @@ const TOOL_REQUIRED_SCOPES: Record<string, string> = {
   create_reminder: "project.write",
   pause_scheduled_activity: "project.write",
   delete_scheduled_activity: "project.write",
+  // Only creates a request owned by the token's user; read-level agents must reach it.
+  approve_tool_permission: "project.read",
   get_architecture_map: "codeflow.read",
   get_node_context: "codeflow.read",
   get_architecture_snapshot: "codeflow.read",
@@ -1240,6 +1261,7 @@ export async function handleToolCall(
   allowedScopes: string[],
   callerUserId?: string,
   allowedToolNames: Set<string> = getToolNameSet(),
+  context: ToolCallContext = EMPTY_TOOL_CALL_CONTEXT,
 ): Promise<{ content: { type: "text"; text: string }[]; isError?: true }> {
 
   const startedAt = Date.now();
@@ -1421,6 +1443,10 @@ export async function handleToolCall(
         from: args.from as string | undefined,
       });
       return jsonResponse(result);
+    }
+
+    case "approve_tool_permission": {
+      return requestToolApproval(client, args, context);
     }
 
     case "create_scheduled_activity": {
@@ -2189,6 +2215,7 @@ export function buildServer(
   allowedScopes: string[],
   callerUserId?: string,
   allowedToolNames: Set<string> = getToolNameSet(),
+  context: ToolCallContext = EMPTY_TOOL_CALL_CONTEXT,
 ): Server {
 
   const server = new Server(
@@ -2214,6 +2241,7 @@ export function buildServer(
         allowedScopes,
         callerUserId,
         allowedToolNames,
+        context,
       );
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -2252,6 +2280,27 @@ async function fetchDependencyHealth(url: string): Promise<"ok" | "unreachable">
   const res = await fetch(url).catch(() => null);
 
   return res?.ok ? "ok" : "unreachable";
+}
+
+
+function headerValue(req: Request, name: string): string {
+
+  const raw = req.headers[name];
+  const value = Array.isArray(raw) ? raw[0] : raw;
+
+  return (value ?? "").trim().slice(0, 100);
+}
+
+
+/** Untrusted display labels set by the agent bridge; never used for authorization. */
+export function toolCallContextFromHeaders(req: Request): ToolCallContext {
+
+  const projectId = headerValue(req, "x-project-id");
+
+  return {
+    agentSlug: headerValue(req, "x-agent-slug"),
+    projectId: projectId || null,
+  };
 }
 
 
@@ -2322,7 +2371,13 @@ async function startHttp(): Promise<void> {
 
     const enriched = req as Request & { mcpToken: string; mcpScopes: string[]; mcpUserId: string };
     const client = new CoreApiClient(enriched.mcpToken);
-    const server = buildServer(client, enriched.mcpScopes, enriched.mcpUserId);
+    const server = buildServer(
+      client,
+      enriched.mcpScopes,
+      enriched.mcpUserId,
+      undefined,
+      toolCallContextFromHeaders(req),
+    );
 
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,

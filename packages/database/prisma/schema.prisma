@@ -604,3 +604,24 @@ model ScheduledActivityRun {
   @@index([activityId, firedAt])
   @@map("scheduled_activity_runs")
 }
+
+// ── agent tool-permission approvals (HITL) ─────────
+
+model AgentToolApproval {
+  id              String    @id @default(cuid())
+  userId          String    @map("user_id")
+  agentSlug       String    @default("") @map("agent_slug")
+  projectId       String?   @map("project_id")
+  toolName        String    @map("tool_name")
+  toolInput       Json      @map("tool_input")
+  inputSummary    String    @map("input_summary")
+  status          String    @default("pending") // pending | approved | denied | expired
+  reason          String?
+  createdAt       DateTime  @default(now()) @map("created_at")
+  decidedAt       DateTime? @map("decided_at")
+  decidedByUserId String?   @map("decided_by_user_id")
+  expiresAt       DateTime  @map("expires_at")
+
+  @@index([userId, status])
+  @@map("agent_tool_approvals")
+}

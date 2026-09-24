@@ -103,7 +103,7 @@ describe("MCP tool profiles and payload budgets", () => {
 
   it("keeps full as the compatibility default and exposes all tools", () => {
     expect(DEFAULT_TOOL_PROFILE).toBe("full");
-    expect(getToolsForProfile("full")).toHaveLength(50);
+    expect(getToolsForProfile("full")).toHaveLength(51);
   });
 
   it("keeps workflow profile compact", () => {
