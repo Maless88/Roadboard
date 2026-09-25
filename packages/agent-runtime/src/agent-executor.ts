@@ -1,4 +1,5 @@
 import { optionalEnv } from "@roadboard/config";
+import { Agent, type Dispatcher } from "undici";
 import {
   getProvider,
   ProviderError,
@@ -43,6 +44,39 @@ const API_PROVIDERS: readonly ProviderName[] = ["openai", "anthropic", "ollama"]
 // Sentinel emitted by the bridge after the result text.
 const USAGE_SENTINEL = "\n__rb_tok__:";
 
+function toolApprovalTimeoutSec(): number {
+
+  // Same env and parsing as mcp-service / the bridge (integer 1..3600, default 600).
+  const value = Number(optionalEnv("TOOL_APPROVAL_TIMEOUT_SEC", "600"));
+
+  if (!Number.isInteger(value) || value < 1 || value > 3600) {
+    return 600;
+  }
+
+  return value;
+}
+
+
+let bridgeDispatcher: { timeoutMs: number; agent: Agent } | null = null;
+
+
+/**
+ * undici dispatcher for the bridge fetch. A chat run may stay silent while it waits for a
+ * human tool approval (up to TOOL_APPROVAL_TIMEOUT_SEC): undici's default 300 s
+ * headers/body timeouts would abort it, so both are raised to that timeout + 120 s.
+ */
+function getBridgeDispatcher(): Agent {
+
+  const timeoutMs = (toolApprovalTimeoutSec() + 120) * 1000;
+
+  if (!bridgeDispatcher || bridgeDispatcher.timeoutMs !== timeoutMs) {
+    bridgeDispatcher = { timeoutMs, agent: new Agent({ headersTimeout: timeoutMs, bodyTimeout: timeoutMs }) };
+  }
+
+  return bridgeDispatcher.agent;
+}
+
+
 /**
  * Runs an agent against an LLM, selecting provider/runtime per AgentExecConfig.
  * Reuses the chatbot providers for api/local; CLI runtimes (claude-code/codex
@@ -85,11 +119,14 @@ export class AgentExecutor {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (token) headers.Authorization = `Bearer ${token}`;
 
-    const res = await fetch(url, {
+    // `dispatcher` is an undici extension of RequestInit, honored by Node's global fetch.
+    const init: RequestInit & { dispatcher: Dispatcher } = {
       method: "POST",
       headers,
       body: JSON.stringify({ provider: agent.provider, model: agent.model, prompt, cwd: agent.workspacePath ?? undefined, contextMd: agent.systemPrompt ?? undefined, toolPolicy: agent.toolPolicy ?? "restricted", roadboardMcpUrl: agent.roadboardMcpUrl ?? undefined, roadboardMcpToken: agent.roadboardMcpToken ?? undefined, projectId: agent.projectId ?? undefined, source: agent.source ?? undefined, repoUrl: agent.repoUrl ?? undefined, stream: agent.source === "chat" }),
-    });
+      dispatcher: getBridgeDispatcher(),
+    };
+    const res = await fetch(url, init);
 
     if (!res.ok || !res.body) {
       throw new ProviderError(`CLI bridge error ${res.status}`, res.status);

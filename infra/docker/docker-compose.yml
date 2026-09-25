@@ -112,6 +112,8 @@ services:
       AGENT_CLI_BRIDGE_URL: ${AGENT_CLI_BRIDGE_URL:-http://host.docker.internal:8787/run}
       AGENT_CLI_BRIDGE_TOKEN: ${AGENT_CLI_BRIDGE_TOKEN:-}
       AGENTS_ENABLED: ${AGENTS_ENABLED:-false}
+      # HITL tool-approval timeout: keep equal in mcp-service, core-api/worker-jobs (agent-runtime) and the host bridge.
+      TOOL_APPROVAL_TIMEOUT_SEC: ${TOOL_APPROVAL_TIMEOUT_SEC:-600}
       AGENT_WORKSPACES_BASE: ${AGENT_WORKSPACES_BASE:-/var/lib/roadboard/agent-workspaces}
       LIFEOS_ALLOWED_USERNAMES: ${LIFEOS_ALLOWED_USERNAMES:-admin}
       EMAIL_DEFAULT_ACCOUNT: ${EMAIL_DEFAULT_ACCOUNT:-default}
@@ -179,6 +181,8 @@ services:
       AGENT_CLI_BRIDGE_URL: ${AGENT_CLI_BRIDGE_URL:-http://host.docker.internal:8787/run}
       AGENT_CLI_BRIDGE_TOKEN: ${AGENT_CLI_BRIDGE_TOKEN:-}
       AGENTS_ENABLED: ${AGENTS_ENABLED:-false}
+      # HITL tool-approval timeout: keep equal in mcp-service, core-api/worker-jobs (agent-runtime) and the host bridge.
+      TOOL_APPROVAL_TIMEOUT_SEC: ${TOOL_APPROVAL_TIMEOUT_SEC:-600}
       MCP_TRANSPORT: "http"
       MCP_HTTP_PORT: "3005"
       EMAIL_DEFAULT_ACCOUNT: ${EMAIL_DEFAULT_ACCOUNT:-default}
@@ -217,6 +221,8 @@ services:
       AGENT_CLI_BRIDGE_URL: ${AGENT_CLI_BRIDGE_URL:-http://host.docker.internal:8787/run}
       AGENT_CLI_BRIDGE_TOKEN: ${AGENT_CLI_BRIDGE_TOKEN:-}
       AGENTS_ENABLED: ${AGENTS_ENABLED:-false}
+      # HITL tool-approval timeout: keep equal in mcp-service, core-api/worker-jobs (agent-runtime) and the host bridge.
+      TOOL_APPROVAL_TIMEOUT_SEC: ${TOOL_APPROVAL_TIMEOUT_SEC:-600}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

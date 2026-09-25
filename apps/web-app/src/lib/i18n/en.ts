@@ -974,4 +974,18 @@ export const enDict: Dictionary = {
     errorRequiredBaseUrl: 'Ollama base URL is required.',
     capabilitiesNote: 'For now this only stores the chatbot configuration. Capabilities (what it can answer and which data it can access) will land in a follow-up task.',
   },
+  toolApprovals: {
+    title: 'Pending approvals',
+    agent: 'Agent',
+    tool: 'Tool',
+    age: (s: string) => `requested ${s} ago`,
+    timeLeft: (s: string) => `expires in ${s}`,
+    expired: 'expired',
+    approve: 'Approve',
+    deny: 'Deny',
+    denyReason: 'Reason (optional)',
+    confirmDeny: 'Confirm deny',
+    cancel: 'Cancel',
+    error: (status: number) => `Decision not recorded (error ${status}).`,
+  },
 };

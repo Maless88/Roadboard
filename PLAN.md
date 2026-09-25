@@ -83,7 +83,7 @@
 
 - [x] AI-chatbot-foundation — Chatbot multi-provider (OpenAI / Anthropic / Ollama) per-utente
 - [x] feat-tool-approval-store-api — HITL permessi-tool agente: store, API core-api e tool MCP di approvazione
-- [ ] feat-tool-approval-bridge-ui — HITL permessi-tool agente: wiring bridge, catena timeout e UI di approvazione
+- [x] feat-tool-approval-bridge-ui — HITL permessi-tool agente: wiring bridge, catena timeout e UI di approvazione
 
 ## Project Discovery
 

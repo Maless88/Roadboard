@@ -11,7 +11,8 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@roadboard/config": "workspace:*"
+    "@roadboard/config": "workspace:*",
+    "undici": "^6.21.2"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

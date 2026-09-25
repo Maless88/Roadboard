@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { PendingApprovals } from './pending-approvals';
 
 interface Notif {
   id: string;
@@ -74,6 +75,8 @@ export function NotificationsClient() {
           </button>
         )}
       </div>
+
+      <PendingApprovals />
 
       <input
         type="text"

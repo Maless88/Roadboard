@@ -41,7 +41,7 @@ function claudeDisallowed(policy, repoRw, scopedReads = []) {
 }
 // RoadBoard MCP per-agent access (slug derived from cwd). Read tool list enumerated
 // 2026-06-26 from an internal MCP deployment; re-check on a new RoadBoard release.
-const RB_READ = ['initial_instructions','list_projects','list_teams','get_user','get_project','list_active_tasks','list_phases','get_project_memory','prepare_task_context','prepare_project_summary','list_recent_decisions','get_project_changelog','search_memory','get_architecture_map','get_node_context','get_architecture_snapshot','list_scheduled_activities','list_events'];
+const RB_READ = ['initial_instructions','list_projects','list_teams','get_user','get_project','list_active_tasks','list_phases','get_project_memory','prepare_task_context','prepare_project_summary','list_recent_decisions','get_project_changelog','search_memory','get_architecture_map','get_node_context','get_architecture_snapshot','list_scheduled_activities','list_events','approve_tool_permission'];
 // RB access levels: 'full' (all tools) | 'archive' (read + persist artifacts via
 // create_memory_entry/create_handoff) | 'read' (read-only) | 'none'.
 const RB_ACCESS = { dev: 'full', researcher: 'archive', grafico: 'archive', sysadmin: 'read', argo: 'read',
@@ -75,6 +75,8 @@ function roadboardToolFlags(slug, disallowed, hasLocalMcp, extraAllowed) {
   flags.push('--disallowedTools', ...disallowed);
   return flags;
 }
+// Same parsing as mcp-service (integer 1..3600, default 600).
+const TOOL_APPROVAL_TIMEOUT_SEC = (() => { const v = Number(process.env.TOOL_APPROVAL_TIMEOUT_SEC || '600'); return Number.isInteger(v) && v >= 1 && v <= 3600 ? v : 600; })();
 const WS_BASE = process.env.AGENT_CLI_BRIDGE_WS_BASE || '/home/alessio/agent-workspaces';
 // Methodology skills the agents may load. Symlinked into each request cwd as the
 // project .claude/skills, and loaded via --setting-sources project so agents do
@@ -225,17 +227,30 @@ const handler = (req, res) => {
       try {
         fs.mkdirSync(reqCwd, { recursive: true }); // ensure workspace exists (new agents have none yet)
         const cfgPath = path.join(reqCwd, '.rb-mcp.json');
-        fs.writeFileSync(cfgPath, JSON.stringify({ mcpServers: { roadboard: { type: 'http', url: String(p.roadboardMcpUrl), headers: { Authorization: 'Bearer ' + String(p.roadboardMcpToken) } } } }), { mode: 0o600 });
+        // X-Agent-Slug / X-Project-Id: untrusted display labels for tool-approval requests
+        // (mcp-service never uses them for authorization).
+        const rbHeaders = { Authorization: 'Bearer ' + String(p.roadboardMcpToken), 'X-Agent-Slug': slug };
+        if (p.projectId) rbHeaders['X-Project-Id'] = String(p.projectId);
+        fs.writeFileSync(cfgPath, JSON.stringify({ mcpServers: { roadboard: { type: 'http', url: String(p.roadboardMcpUrl), headers: rbHeaders } } }), { mode: 0o600 });
         mcpFlags = ['--mcp-config', cfgPath, '--strict-mcp-config'];
       } catch (e) { /* fall back to no roadboard access */ }
     }
     const repoRw = repoAccess === 'rw' && !!repoPath;
     const scopedReads = SCOPED_READS[slug] || [];
     const toolFlags = roadboardToolFlags(slug, claudeDisallowed(policy, repoRw, scopedReads), mcpFlags.length > 0, repoRw ? ['Bash(git:*)'] : []);
+    // Human-in-the-loop tool approval (HITL): tool calls matching neither allow nor deny
+    // list are routed to the RoadBoard MCP tool approve_tool_permission, which waits for
+    // the user to approve/deny in the web app. Deny rules still win before the prompt tool.
+    // Enabled ONLY for interactive chat runs of claude-code with the local RoadBoard MCP
+    // wired and AGENT_TOOL_APPROVAL=1 on the bridge. Limitations: agents without RoadBoard
+    // MCP access (RB_ACCESS 'none') and non-chat runs (scheduled) keep the headless
+    // behavior: a would-prompt tool call is denied silently.
+    const toolApproval = process.env.AGENT_TOOL_APPROVAL === '1' && p.source === 'chat' && (p.provider || 'claude-code') === 'claude-code' && mcpFlags.length > 0;
+    const approvalFlags = toolApproval ? ['--permission-prompt-tool', 'mcp__roadboard__approve_tool_permission'] : [];
     const streamMode = !!p.stream && p.provider !== 'codex';
     const args = (p.provider === 'codex')
       ? ['exec', prompt]
-      : ['-p', prompt, '--output-format', streamMode ? 'stream-json' : 'text', ...(streamMode ? ['--verbose', '--include-partial-messages'] : []), '--setting-sources', 'project', ...(p.model ? ['--model', String(p.model)] : []), ...(repoPath ? ['--add-dir', repoPath] : []), ...toolFlags, ...mcpFlags];
+      : ['-p', prompt, '--output-format', streamMode ? 'stream-json' : 'text', ...(streamMode ? ['--verbose', '--include-partial-messages'] : []), '--setting-sources', 'project', ...(p.model ? ['--model', String(p.model)] : []), ...(repoPath ? ['--add-dir', repoPath] : []), ...toolFlags, ...mcpFlags, ...approvalFlags];
     if (reqCwd && typeof p.contextMd === 'string') {
       try {
         fs.mkdirSync(reqCwd, { recursive: true });
@@ -252,6 +267,8 @@ const handler = (req, res) => {
       } catch (e) { /* best-effort */ }
     }
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    // Send headers now: the run may stay silent for minutes (e.g. waiting for a tool approval).
+    res.flushHeaders();
     // Extended thinking for the technical agents (dev=Ada, security=argo): claude honors
     // MAX_THINKING_TOKENS. Kept internal — the stream parser surfaces only tool_use + the
     // final result, never thinking blocks. Budget tunable via AGENT_THINKING_BUDGET.
@@ -259,6 +276,13 @@ const handler = (req, res) => {
     const childEnv = { ...process.env };
     if ((p.provider || 'claude-code') === 'claude-code' && THINKING_SLUGS.has(slug)) {
       childEnv.MAX_THINKING_TOKENS = process.env.AGENT_THINKING_BUDGET || '6000';
+    }
+    if (toolApproval) {
+      // The prompt tool blocks up to TOOL_APPROVAL_TIMEOUT_SEC (same env as mcp-service):
+      // keep Claude Code's MCP call/idle timeouts above it (default idle is 300 s).
+      const mcpTimeoutMs = String((TOOL_APPROVAL_TIMEOUT_SEC + 60) * 1000);
+      childEnv.MCP_TOOL_TIMEOUT = mcpTimeoutMs;
+      childEnv.CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT = mcpTimeoutMs;
     }
     const child = spawn(bin, args, { env: childEnv, stdio: ['ignore', 'pipe', 'pipe'], cwd: reqCwd || (process.env.AGENT_CLI_BRIDGE_CWD || process.cwd()) });
     if (streamMode) {

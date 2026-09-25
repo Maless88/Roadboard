@@ -972,4 +972,18 @@ export const itDict = {
     errorRequiredBaseUrl: 'Ollama base URL obbligatorio.',
     capabilitiesNote: 'Per ora il chatbot espone solo la configurazione. Le capabilities (cosa può rispondere e a quali dati accede) verranno introdotte in un task successivo.',
   },
+  toolApprovals: {
+    title: 'Approvazioni in attesa',
+    agent: 'Agente',
+    tool: 'Tool',
+    age: (s: string) => `richiesta ${s} fa`,
+    timeLeft: (s: string) => `scade tra ${s}`,
+    expired: 'scaduta',
+    approve: 'Approva',
+    deny: 'Nega',
+    denyReason: 'Motivo (opzionale)',
+    confirmDeny: 'Conferma diniego',
+    cancel: 'Annulla',
+    error: (status: number) => `Decisione non registrata (errore ${status}).`,
+  },
 };
