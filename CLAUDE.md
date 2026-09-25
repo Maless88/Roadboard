@@ -126,7 +126,7 @@ pnpm --filter @roadboard/domain test
 pnpm --filter @roadboard/core-api exec vitest run src/modules/tasks/tasks.service.spec.ts
 
 # Database
-pnpm db:migrate       # run pending Prisma migrations (ALWAYS use this, never db push)
+pnpm db:migrate       # prisma migrate deploy — apply pending migrations (ALWAYS use this, never db push)
 # NEVER `prisma migrate dev`: 5 raw pgvector/extension tables (agent_memories, skills_catalog,
 # agent_skills, agent_notifications, device_tokens) live in the DB but not in schema.prisma —
 # migrate dev would DROP them (live data). New migrations must be additive/isolated.

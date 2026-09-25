@@ -8,7 +8,7 @@
     "build": "tsc",
     "lint": "eslint \"src/**/*.ts\"",
     "typecheck": "tsc --noEmit",
-    "db:migrate": "prisma migrate dev",
+    "db:migrate": "prisma migrate deploy",
     "db:generate": "prisma generate",
     "db:seed": "tsx src/seed.ts",
     "db:backfill-personal-teams": "tsx src/backfill-personal-teams.ts",
