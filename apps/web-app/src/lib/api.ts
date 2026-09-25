@@ -1438,6 +1438,7 @@ export async function testChatbotConfig(
   const res = await fetch(`${CORE_API}/chatbot/config/test`, {
     method: 'POST',
     headers: authHeaders(token),
+    body: '{}',
   });
 
   if (!res.ok) {
