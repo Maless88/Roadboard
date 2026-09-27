@@ -190,7 +190,7 @@ export const CREATE_MEMORY_ENTRY_TOOL: McpToolDefinition = {
 
 export const PREPARE_TASK_CONTEXT_TOOL: McpToolDefinition = {
   name: 'prepare_task_context',
-  description: 'Assemble full context for a task: project info, the task itself, sibling tasks in the same phase, and recent memory entries. Use this before starting work on a task.',
+  description: 'Assemble full context for a task: project info, the task itself, sibling tasks in the same phase, and recent memory entries. Use this before starting work on a task. Returns a compact payload by default (compact: true) — set compact: false for the full legacy shape.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -201,6 +201,10 @@ export const PREPARE_TASK_CONTEXT_TOOL: McpToolDefinition = {
       taskId: {
         type: 'string',
         description: 'The task ID to build context for',
+      },
+      compact: {
+        type: 'boolean',
+        description: 'Return a compact project/related_tasks/memory/architecture_links shape by default (true). Set false for the full legacy shape.',
       },
     },
     required: ['projectId', 'taskId'],

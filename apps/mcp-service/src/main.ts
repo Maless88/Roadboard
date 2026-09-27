@@ -371,12 +371,16 @@ TITLE NAMING CONVENTION: Phase title MUST follow the format "Area — descriptio
   },
   {
     name: "prepare_task_context",
-    description: "Assemble full context for a task: project info, the task itself, sibling tasks in the same phase, and recent memory entries.",
+    description: "Assemble full context for a task: project info, the task itself, sibling tasks in the same phase, and recent memory entries. Returns a compact payload by default (compact: true) — set compact: false for the full legacy shape.",
     inputSchema: {
       type: "object" as const,
       properties: {
         projectId: { type: "string", description: "The project ID" },
         taskId: { type: "string", description: "The task ID to build context for" },
+        compact: {
+          type: "boolean",
+          description: "Return a compact project/related_tasks/memory/architecture_links shape by default (true). Set false for the full legacy shape.",
+        },
       },
       required: ["projectId", "taskId"],
     },
@@ -1197,6 +1201,87 @@ function compactMemory(entry: Record<string, unknown>, compact: boolean): Record
 }
 
 
+const TASK_CONTEXT_BODY_TRUNCATE_LENGTH = 500;
+
+
+function compactProject(project: Record<string, unknown>): Record<string, unknown> {
+
+  return {
+    id: project.id,
+    name: project.name,
+    slug: project.slug,
+    description: project.description,
+    status: project.status,
+    homeUrl: project.homeUrl,
+  };
+}
+
+
+function compactRelatedTask(task: Record<string, unknown>): Record<string, unknown> {
+
+  return {
+    id: task.id,
+    title: task.title,
+    status: task.status,
+  };
+}
+
+
+function truncateBody(body: unknown): string {
+
+  const text = typeof body === "string" ? body : "";
+
+  if (text.length <= TASK_CONTEXT_BODY_TRUNCATE_LENGTH) {
+    return text;
+  }
+
+  return `${text.slice(0, TASK_CONTEXT_BODY_TRUNCATE_LENGTH)}…`;
+}
+
+
+function compactTaskContextMemory(entry: Record<string, unknown>): Record<string, unknown> {
+
+  return {
+    id: entry.id,
+    type: entry.type,
+    title: entry.title,
+    body: truncateBody(entry.body),
+  };
+}
+
+
+function mergeTaskContextMemory(
+  relatedMemory: Array<Record<string, unknown>>,
+  recentMemory: Array<Record<string, unknown>>,
+): Record<string, unknown>[] {
+
+  const seen = new Set<string>();
+  const merged: Record<string, unknown>[] = [];
+
+  for (const entry of [...relatedMemory, ...recentMemory]) {
+    const id = entry.id as string;
+
+    if (seen.has(id)) {
+      continue;
+    }
+    seen.add(id);
+    merged.push(compactTaskContextMemory(entry));
+  }
+
+  return merged;
+}
+
+
+function compactArchitectureLink(link: Record<string, unknown>): Record<string, unknown> {
+
+  return {
+    nodeId: link.nodeId,
+    linkType: link.linkType,
+    note: link.note,
+  };
+}
+
+
 function parseSummaryStatuses(value: unknown): string[] {
 
   if (value === undefined) {
@@ -1690,6 +1775,7 @@ export async function handleToolCall(
     case "prepare_task_context": {
       const projectId = args.projectId as string;
       const taskId = args.taskId as string;
+      const compact = args.compact !== false;
 
       const [project, taskRaw, memory, decisions, entityLinks] = await Promise.all([
         client.getProject(projectId),
@@ -1737,23 +1823,40 @@ export async function handleToolCall(
       const relevantTypes = new Set(['architecture', 'decision', 'issue', 'learning', 'done']);
       const memoryList = pageItems(memory);
       const relatedMemory = memoryList.filter((m) => relevantTypes.has(m.type as string)).slice(0, 10);
+      const recentMemory = memoryList.slice(0, 5);
+
+      const truncation = {
+        related_tasks: nextCursor(relatedPage) !== null,
+        memory: nextCursor(memory) !== null,
+        decisions: nextCursor(decisions) !== null,
+      };
+
+      if (compact) {
+        return jsonResponse({
+          project: compactProject(project as Record<string, unknown>),
+          task,
+          related_tasks: relatedTasks.map(compactRelatedTask),
+          memory: mergeTaskContextMemory(relatedMemory, recentMemory),
+          architecture_nodes: architectureNodes,
+          architecture_links: (directLinks as Array<Record<string, unknown>>).map(compactArchitectureLink),
+          linked_decisions: linkedDecisions,
+          task_phase_id: phaseId,
+          truncation,
+        });
+      }
 
       return jsonResponse({
         project,
         task,
         related_tasks: relatedTasks,
-        recent_memory: memoryList.slice(0, 5),
+        recent_memory: recentMemory,
         // New fields (CF-AGENT-01a) — additive, backward compatible
         architecture_nodes: architectureNodes,
         architecture_links: directLinks,
         linked_decisions: linkedDecisions,
         related_memory: relatedMemory,
         task_phase_id: phaseId,
-        truncation: {
-          related_tasks: nextCursor(relatedPage) !== null,
-          memory: nextCursor(memory) !== null,
-          decisions: nextCursor(decisions) !== null,
-        },
+        truncation,
       });
     }
 
