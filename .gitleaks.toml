@@ -17,5 +17,8 @@ description = "Personal/internal identifiers previously removed from the tip (Te
 regex = '''218660141|cloud\.xstream-labs\.com|10\.4\.0\.23'''
 
 [allowlist]
-description = "The config itself necessarily contains the blocked literals"
-paths = ['''\.gitleaks\.toml''']
+description = "The config itself necessarily contains the blocked literals; the tool-approvals spec holds fake secrets as secret-redaction fixtures"
+paths = [
+  '''\.gitleaks\.toml''',
+  '''apps/core-api/src/modules/tool-approvals/tool-approvals\.service\.spec\.ts''',
+]
