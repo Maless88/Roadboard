@@ -53,6 +53,26 @@ export class CoreApiClient {
   }
 
 
+  async updateProject(projectId: string, data: {
+    name?: string;
+    description?: string;
+    status?: string;
+  }): Promise<unknown> {
+
+    const res = await fetch(`${BASE_URL}/projects/${projectId}`, {
+      method: "PATCH",
+      headers: this.headers(),
+      body: JSON.stringify(data),
+    });
+
+    if (!res.ok) {
+      throw new Error(`core-api updateProject failed: ${res.status}`);
+    }
+
+    return res.json() as Promise<unknown>;
+  }
+
+
   async listProjects(status?: string): Promise<unknown[]> {
 
     const params = new URLSearchParams();

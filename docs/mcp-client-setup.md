@@ -6,7 +6,7 @@
 This guide shows how to point Claude Code, Zed, VS Code, or Codex CLI at a Roadboard instance so an agent can read project state and onboard a repository via `ingest_architecture`.
 
 The MCP server exposes tools via Streamable HTTP on port 3005. By default it uses
-`MCP_TOOL_PROFILE=full`, which keeps the full 51-tool catalog for compatibility.
+`MCP_TOOL_PROFILE=full`, which keeps the full 52-tool catalog for compatibility.
 For lower bootstrap token usage in normal project work, run the service with
 `MCP_TOOL_PROFILE=workflow`; that profile exposes only project, phase, task,
 memory, decision, handoff, and essential context tools. Other valid profiles are
@@ -189,7 +189,7 @@ env = { KEY = "value" }
 
 ## 3. Verify the connection
 
-Restart the MCP client. With the default profile it should discover 51 tools (see [Tool profiles](#tool-profiles) below); `list_projects` is the quickest smoke test:
+Restart the MCP client. With the default profile it should discover 52 tools (see [Tool profiles](#tool-profiles) below); `list_projects` is the quickest smoke test:
 
 ```
 agent> list_projects
@@ -204,14 +204,14 @@ How many tools the server exposes is chosen **server-side** at startup via the `
 
 | `MCP_TOOL_PROFILE` | Tools | Use |
 |--------------------|-------|-----|
-| `full` (default)   | 51    | Backwards-compatible full set |
-| `workflow`         | 21    | Agents executing tasks (compact context) |
+| `full` (default)   | 52    | Backwards-compatible full set |
+| `workflow`         | 22    | Agents executing tasks (compact context) |
 | `atlas`            | 16    | CodeFlow / architecture work |
 | `personal`         | 13    | Personal project management |
 
 Notes:
 
-- Unset or `full` → all 51 tools; this is what a default client sees.
+- Unset or `full` → all 52 tools; this is what a default client sees.
 - A tool omitted by the active profile is unavailable even if the client knows its name — calling it returns a clear "not available in MCP_TOOL_PROFILE=…" error.
 - Pick a compact profile to reduce the tool-schema context sent to the model. To do so, start the `mcp-service` instance with e.g. `MCP_TOOL_PROFILE=workflow`.
 

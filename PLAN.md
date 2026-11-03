@@ -31,6 +31,7 @@
 
 - [x] feat-mcp-guide-refresh — Refresh schema Zed/VSCode/Claude Code in /mcp-guide page
 - [x] feat-mcp-setup-wizard — Wizard interattivo /mcp-guide a 5 step
+- [x] feat-mcp-update-project-tool — Tool MCP update_project (nome, descrizione, stato di un progetto esistente)
 
 ## CodeFlow Stabilization
 

@@ -48,7 +48,7 @@ describe("MCP transport profiles", () => {
       expect(names).toContain("get_architecture_map");
       expect(names).toContain("link_task_to_node");
       expect(names).not.toContain("read_inbox");
-      expect(names).toHaveLength(21);
+      expect(names).toHaveLength(22);
 
       const result = await client.callTool({ name: "read_inbox", arguments: {} }) as {
         isError?: boolean;
@@ -72,7 +72,7 @@ describe("MCP transport profiles", () => {
     try {
       const listed = await client.listTools();
 
-      expect(listed.tools).toHaveLength(51);
+      expect(listed.tools).toHaveLength(52);
     } finally {
       await client.close();
       await server.close();

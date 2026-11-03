@@ -489,6 +489,20 @@ TITLE NAMING CONVENTION: Phase title MUST follow the format "Area — descriptio
     },
   },
   {
+    name: "update_project",
+    description: "Update an existing project's name, description or status. At least one of name, description, status is required.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        projectId: { type: "string", description: "The project ID" },
+        name: { type: "string", description: "New project display name" },
+        description: { type: "string", description: "New project description" },
+        status: { type: "string", description: "New status", enum: ["draft", "active", "paused", "completed"] },
+      },
+      required: ["projectId"],
+    },
+  },
+  {
     name: "create_project",
     description: "Create a new project in RoadBoard. **IMPORTANT**: before calling this tool, if the user has not explicitly specified the owner team, call list_teams first and ASK the user which team should own the project (their personal team vs a shared team). Never pick an owner team silently. Provide exactly one of ownerTeamId (CUID) or ownerTeamSlug (human-friendly slug, e.g. the username for a personal team).",
     inputSchema: {
@@ -948,6 +962,7 @@ const TOOL_PROFILE_NAMES: Record<ToolProfile, readonly string[]> = {
     "initial_instructions",
     "list_projects",
     "get_project",
+    "update_project",
     "list_active_tasks",
     "list_phases",
     "create_task",
@@ -1048,6 +1063,7 @@ const TOOL_REQUIRED_SCOPES: Record<string, string> = {
   create_decision: "decision.write",
   update_decision: "decision.write",
   create_project: "project.admin",
+  update_project: "project.write",
   list_skills: "project.read",
   attach_skill: "project.write",
   detach_skill: "project.write",
@@ -1719,6 +1735,29 @@ export async function handleToolCall(
         : result;
 
       return jsonResponse(phasePayload);
+    }
+
+    case "update_project": {
+      const data: { name?: string; description?: string; status?: string } = {};
+
+      if (args.name !== undefined) {
+        data.name = args.name as string;
+      }
+
+      if (args.description !== undefined) {
+        data.description = args.description as string;
+      }
+
+      if (args.status !== undefined) {
+        data.status = args.status as string;
+      }
+
+      if (Object.keys(data).length === 0) {
+        throw new Error("update_project requires at least one of name, description, status");
+      }
+
+      const result = await client.updateProject(args.projectId as string, data);
+      return jsonResponse(result);
     }
 
     case "update_phase": {
