@@ -1,20 +1,14 @@
 import { NestFactory } from "@nestjs/core";
 import { FastifyAdapter, NestFastifyApplication } from "@nestjs/platform-fastify";
-import fastifyHelmet from "@fastify/helmet";
-import fastifyMultipart from "@fastify/multipart";
 import fastifyStatic from "@fastify/static";
-import { Logger, ValidationPipe } from "@nestjs/common";
+import { Logger } from "@nestjs/common";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { optionalEnv } from "@roadboard/config";
 import * as path from "node:path";
 import { promises as fs } from "node:fs";
 
 import { AppModule } from "./app.module";
-import { ApiExceptionFilter } from "./common/api-exception.filter";
-import { createValidationPipeOptions } from "./common/validation";
-
-
-const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
+import { configureApp } from "./configure-app";
 
 
 async function bootstrap(): Promise<void> {
@@ -27,14 +21,8 @@ async function bootstrap(): Promise<void> {
   const port = Number(optionalEnv("CORE_API_PORT", "3001"));
   const logger = new Logger("Bootstrap");
 
-  // Security headers. CSP is disabled: this service is a JSON API (plus
-  // Swagger UI at /docs, which a strict CSP would break).
-  await app.register(fastifyHelmet as never, { contentSecurityPolicy: false });
-
-  // Multipart for thumbnail upload.
-  await app.register(fastifyMultipart as never, {
-    limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
-  });
+  // Helmet, multipart, raw portable-file body parser, global pipe and filter.
+  await configureApp(app);
 
   // Static serve of thumbnail uploads.
   const uploadsRoot = optionalEnv("THUMBNAIL_UPLOAD_DIR", path.resolve(process.cwd(), "uploads/thumbnails"));
@@ -44,9 +32,6 @@ async function bootstrap(): Promise<void> {
     prefix: "/uploads/thumbnails/",
     decorateReply: false,
   });
-
-  app.useGlobalPipes(new ValidationPipe(createValidationPipeOptions()));
-  app.useGlobalFilters(new ApiExceptionFilter());
 
   const docsConfig = new DocumentBuilder()
     .setTitle("RoadBoard Core API")

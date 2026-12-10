@@ -129,3 +129,4 @@
 ## Portable project (P2 — RoadBoard side)
 
 - [x] Contract core package @roadboard/portable-project (parser, validator, builder, fixtures)
+- [x] core-api export/import endpoints (previews, transaction, copy names, team authorisation)

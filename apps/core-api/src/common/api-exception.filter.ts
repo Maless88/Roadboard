@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import { PortableHttpException } from './portable-http.exception';
 
 
 interface ErrorPayload {
@@ -29,6 +30,13 @@ export class ApiExceptionFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<{ status(code: number): { send(body: unknown): void } }>();
     const request = ctx.getRequest<{ url?: string; method?: string }>();
+
+    // Portable-file errors keep their contract body verbatim (no message, no statusCode).
+    if (exception instanceof PortableHttpException) {
+      response.status(exception.getStatus()).send(exception.getResponse());
+      return;
+    }
+
     const status =
       exception instanceof HttpException
         ? exception.getStatus()

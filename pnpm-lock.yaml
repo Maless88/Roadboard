@@ -138,6 +138,9 @@ importers:
       '@roadboard/graph-db':
         specifier: workspace:*
         version: link:../../packages/graph-db
+      '@roadboard/portable-project':
+        specifier: workspace:*
+        version: link:../../packages/portable-project
       bullmq:
         specifier: ^5.0.0
         version: 5.73.0
