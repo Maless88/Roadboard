@@ -131,3 +131,4 @@
 - [x] Contract core package @roadboard/portable-project (parser, validator, builder, fixtures)
 - [x] core-api export/import endpoints (previews, transaction, copy names, team authorisation)
 - [x] Web app: Export project dialog and Import project dialog with preview
+- [x] Cross-install exchange tests CB⇄RB (scripts/portable-exchange.sh)
