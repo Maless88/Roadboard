@@ -4,6 +4,7 @@ import { ValidationPipe } from "@nestjs/common";
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 
 import { ApiExceptionFilter } from "./common/api-exception.filter";
+import { registerNulGuard } from "./common/nul-guard";
 import { createValidationPipeOptions } from "./common/validation";
 
 
@@ -45,6 +46,8 @@ export async function configureApp(app: NestFastifyApplication): Promise<void> {
     { parseAs: "buffer", bodyLimit: PORTABLE_BODY_LIMIT },
     (_req, body, done) => done(null, body),
   );
+
+  registerNulGuard(app);
 
   app.useGlobalPipes(new ValidationPipe(createValidationPipeOptions()));
   app.useGlobalFilters(new ApiExceptionFilter());

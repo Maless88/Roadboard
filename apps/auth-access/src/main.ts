@@ -7,6 +7,7 @@ import { optionalEnv } from '@roadboard/config';
 import { AppModule } from './app.module';
 import { ApiExceptionFilter } from './common/api-exception.filter';
 import { createValidationPipeOptions } from './common/validation';
+import { registerNulGuard } from './common/nul-guard';
 
 
 async function bootstrap(): Promise<void> {
@@ -18,6 +19,8 @@ async function bootstrap(): Promise<void> {
 
   // Security headers. CSP is disabled: JSON API + Swagger UI at /docs.
   await app.register(fastifyHelmet as never, { contentSecurityPolicy: false });
+
+  registerNulGuard(app);
 
   app.useGlobalPipes(new ValidationPipe(createValidationPipeOptions()));
   app.useGlobalFilters(new ApiExceptionFilter());
