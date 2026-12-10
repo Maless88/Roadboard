@@ -125,3 +125,7 @@
 - [x] enh-task-context-compact — prepare_task_context compatto (project/sibling/memorie deduplicate)
 - [ ] feat-index-done-prompt-lessons — Lezioni dai prompt conclusi indicizzate come memory_entries
 - [ ] feat-memory-entries-hybrid-search — Ricerca ibrida FTS + pgvector su memory_entries e in prepare_task_context
+
+## Portable project (P2 — RoadBoard side)
+
+- [x] Contract core package @roadboard/portable-project (parser, validator, builder, fixtures)

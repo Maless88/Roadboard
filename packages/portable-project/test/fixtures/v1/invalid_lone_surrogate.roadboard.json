@@ -1,0 +1,204 @@
+{
+  "format": "roadboard.project",
+  "schemaVersion": 1,
+  "exportedAt": "2026-12-09T10:00:00Z",
+  "generator": "codeboard",
+  "includes": {
+    "decisions": true,
+    "memory": true,
+    "completionNotes": true
+  },
+  "project": {
+    "name": "Portable Demo",
+    "slug": "portable-demo",
+    "description": "Café ☕ 🚀 path/to <tag>\nsecond line",
+    "status": "active"
+  },
+  "phases": [
+    {
+      "ref": "phase-1",
+      "title": "Backlog",
+      "description": null,
+      "status": "planned",
+      "orderIndex": -5,
+      "startDate": null,
+      "endDate": null,
+      "decisionRef": null
+    },
+    {
+      "ref": "phase-2",
+      "title": "Design",
+      "description": null,
+      "status": "completed",
+      "orderIndex": 0,
+      "startDate": "2027-01-10T08:00:00Z",
+      "endDate": "2027-01-31T23:59:59Z",
+      "decisionRef": "decision-1"
+    },
+    {
+      "ref": "phase-3",
+      "title": "Alpha",
+      "description": "Second of the tied pair",
+      "status": "in_progress",
+      "orderIndex": 1,
+      "startDate": "2027-01-15T00:00:00Z",
+      "endDate": null,
+      "decisionRef": null
+    },
+    {
+      "ref": "phase-4",
+      "title": "Zeta",
+      "description": null,
+      "status": "planned",
+      "orderIndex": 1,
+      "startDate": null,
+      "endDate": null,
+      "decisionRef": null
+    },
+    {
+      "ref": "phase-5",
+      "title": "Ship",
+      "description": null,
+      "status": "blocked",
+      "orderIndex": 2,
+      "startDate": null,
+      "endDate": "2027-03-01T08:30:00Z",
+      "decisionRef": null
+    },
+    {
+      "ref": "phase-6",
+      "title": "Twin",
+      "description": "Twin created first",
+      "status": "planned",
+      "orderIndex": 3,
+      "startDate": null,
+      "endDate": null,
+      "decisionRef": null
+    },
+    {
+      "ref": "phase-7",
+      "title": "Twin",
+      "description": "Twin created second",
+      "status": "planned",
+      "orderIndex": 3,
+      "startDate": null,
+      "endDate": null,
+      "decisionRef": null
+    }
+  ],
+  "tasks": [
+    {
+      "ref": "task-1",
+      "phaseRef": "phase-1",
+      "title": "Triage backlog",
+      "description": "\ud800",
+      "status": "todo",
+      "priority": "low",
+      "dueDate": null,
+      "completedAt": null,
+      "completionNotes": null
+    },
+    {
+      "ref": "task-2",
+      "phaseRef": "phase-2",
+      "title": "Task B",
+      "description": "Second by time",
+      "status": "done",
+      "priority": "high",
+      "dueDate": "2027-01-15T23:59:59Z",
+      "completedAt": "2027-02-01T09:15:00Z",
+      "completionNotes": null
+    },
+    {
+      "ref": "task-3",
+      "phaseRef": "phase-2",
+      "title": "Task C",
+      "description": null,
+      "status": "done",
+      "priority": "critical",
+      "dueDate": "2027-03-09T23:30:00Z",
+      "completedAt": "2027-03-09T12:00:00Z",
+      "completionNotes": "Shipped. CANARY-NOTES-4e2d"
+    },
+    {
+      "ref": "task-4",
+      "phaseRef": "phase-2",
+      "title": "Task E",
+      "description": "Naïve café 🚀 a/b <b>&</b> \"q\" back\\slash\ttab\nline two",
+      "status": "blocked",
+      "priority": "medium",
+      "dueDate": null,
+      "completedAt": null,
+      "completionNotes": null
+    },
+    {
+      "ref": "task-5",
+      "phaseRef": "phase-2",
+      "title": "Task A",
+      "description": null,
+      "status": "todo",
+      "priority": "medium",
+      "dueDate": "2027-01-15T00:00:00Z",
+      "completedAt": null,
+      "completionNotes": null
+    },
+    {
+      "ref": "task-6",
+      "phaseRef": "phase-2",
+      "title": "Task D",
+      "description": null,
+      "status": "cancelled",
+      "priority": "low",
+      "dueDate": "2027-04-01T10:00:00Z",
+      "completedAt": null,
+      "completionNotes": "Dropped"
+    },
+    {
+      "ref": "task-7",
+      "phaseRef": "phase-5",
+      "title": "Ship it",
+      "description": null,
+      "status": "todo",
+      "priority": "high",
+      "dueDate": null,
+      "completedAt": null,
+      "completionNotes": null
+    }
+  ],
+  "decisions": [
+    {
+      "ref": "decision-1",
+      "title": "Use SQLite",
+      "summary": "Keep it local",
+      "rationale": "CANARY-DECISION-1a7f because it is simple",
+      "outcome": "Adopted",
+      "status": "accepted",
+      "impactLevel": "high",
+      "resolvedAt": "2027-01-20T08:00:00Z"
+    },
+    {
+      "ref": "decision-2",
+      "title": "Defer sync",
+      "summary": "Later",
+      "rationale": null,
+      "outcome": null,
+      "status": "open",
+      "impactLevel": "medium",
+      "resolvedAt": null
+    }
+  ],
+  "memory": [
+    {
+      "ref": "memory-1",
+      "type": "handoff",
+      "title": "Handoff note",
+      "body": "CANARY-MEMORY-6c3b keep the seed stable"
+    },
+    {
+      "ref": "memory-2",
+      "type": "operational_note",
+      "title": "Run order",
+      "body": null
+    }
+  ]
+}

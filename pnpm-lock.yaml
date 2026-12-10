@@ -530,6 +530,21 @@ importers:
         specifier: ^5.7.0
         version: 5.9.3
 
+  packages/portable-project:
+    devDependencies:
+      '@roadboard/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.19.17
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.4(@types/debug@4.1.13)(@types/node@22.19.17)(jiti@2.6.1)(lightningcss@1.32.0)(terser@5.46.1)(tsx@4.21.0)
+
 packages:
 
   '@alloc/quick-lru@5.2.0':
