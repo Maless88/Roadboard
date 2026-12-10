@@ -1596,3 +1596,20 @@ export async function getAgentProfile(token: string, slug: string): Promise<Agen
   if (!res.ok) return null;
   return res.json() as Promise<AgentProfile>;
 }
+
+
+// Active memberships only: auth-access GET /teams lists every team in the installation.
+export function pickActiveTeams(memberships: Array<{ status: string; team?: Team | null }>): Team[] {
+
+  return memberships.flatMap((m) => (m.status === 'active' && m.team ? [m.team] : []));
+}
+
+
+export async function listMyActiveTeams(token: string): Promise<Team[]> {
+
+  const session = await validateSession(token);
+
+  if (!session) throw new Error('Invalid session');
+
+  return pickActiveTeams(await listMyMemberships(token, session.userId));
+}

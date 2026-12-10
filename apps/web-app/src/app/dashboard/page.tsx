@@ -1,11 +1,12 @@
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { getToken } from '@/lib/auth';
-import { validateSession, listProjects, listTeams } from '@/lib/api';
+import { validateSession, listProjects, listTeams, listMyActiveTeams } from '@/lib/api';
 import { getDict } from '@/lib/i18n';
 import { AppShell } from '@/components/app-shell';
 import { AutoRefresh } from '@/components/auto-refresh';
 import { CreateProjectForm } from '@/app/projects/create-project-form';
+import { ImportProjectDialog } from '@/app/projects/import-project-dialog';
 import { ProjectsGrid } from './projects-grid';
 import { ProjectGridSkeleton } from './project-card-skeleton';
 import type { Project } from '@/lib/api';
@@ -17,11 +18,12 @@ export default async function DashboardPage() {
 
   if (!token) redirect('/login');
 
-  const [session, dict, projects, teams] = await Promise.all([
+  const [session, dict, projects, teams, activeTeams] = await Promise.all([
     validateSession(token),
     getDict(),
     listProjects(token).catch(() => [] as Project[]),
     listTeams(token).catch(() => []),
+    listMyActiveTeams(token).catch(() => []),
   ]);
 
   if (!session) redirect('/login');
@@ -50,7 +52,10 @@ export default async function DashboardPage() {
               <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>{dict.projects.title}</h1>
               <p className="text-sm mt-0.5 capitalize" style={{ color: 'var(--text-faint)' }}>{dateLabel}</p>
             </div>
-            <CreateProjectForm teams={teams} />
+            <div className="flex items-center gap-2">
+              <ImportProjectDialog teams={activeTeams} />
+              <CreateProjectForm teams={teams} />
+            </div>
           </div>
 
           <Suspense fallback={<ProjectGridSkeleton count={sorted.length || 3} />}>

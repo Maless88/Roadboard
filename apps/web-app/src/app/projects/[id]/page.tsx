@@ -32,6 +32,7 @@ import { CreateDecisionForm } from './create-decision-form';
 import { CreateMemoryForm } from './create-memory-form';
 import { MemorySearch } from './memory-search';
 import { DeleteProjectButton } from './delete-project-button';
+import { ExportProjectDialog } from './export-project-dialog';
 import { EditThumbnailForm } from './edit-thumbnail-form';
 import { PhaseAccordion } from './phase-accordion';
 import { DecisionAccordion } from './decision-accordion';
@@ -200,7 +201,10 @@ export default async function ProjectDetailPage({ params, searchParams }: Props)
                 <Link href="/projects" className="text-xs text-gray-600 hover:text-gray-400 transition-colors">
                   {dict.project.backLink}
                 </Link>
-                <DeleteProjectButton projectId={id} projectName={project.name} />
+                <div className="flex items-center gap-2">
+                  <ExportProjectDialog projectId={id} />
+                  <DeleteProjectButton projectId={id} projectName={project.name} />
+                </div>
               </div>
               <div className="flex items-center gap-3 mb-1">
                 <h1 className="text-lg font-semibold text-white">{project.name}</h1>
