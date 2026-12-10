@@ -5,6 +5,15 @@ and the output gate. `CLAUDE.md` carries only a compact summary; the Architect
 and the Analyst MUST read this document in full before drafting a prompt,
 writing a review verdict, promoting a task, or editing `PLAN.md`.
 
+This document is the **single source of truth** for the workflow. If `CLAUDE.md`,
+`AGENTS.md` or a skill disagrees with it, this document wins. Skills that refer to
+`docs/AI-WORKFLOW.md` mean this document.
+
+There are **two gates**: a prompt gate before a Worker is spawned (Analyst prompt
+review) and an output gate before a result is promoted to `tasks/done/` (Analyst output
+review, then Architect promote). Every task enters the workflow through the skill chain
+below.
+
 ## OPERATING MODEL
 
 ### Roles — Analyst / Architect / Worker (single-session subagent model)
@@ -36,9 +45,33 @@ Sonnet is sufficient for: targeted bug fixes (1–2 files), single-domain featur
 
 When spawning a subagent, the Architect MUST state the chosen model in chat (`spawning Sonnet` / `spawning Opus`) together with the prompt summary, before calling the Agent tool.
 
+#### Skill chain — every task (MANDATORY)
+
+Every task goes through three skills, in this order, each **invoked explicitly** with the
+Skill tool. Following a skill's steps from memory does not count. The skills live in
+`.claude/skills/` (local, gitignored); Claude Code may list them with a folder prefix
+such as `RB:deeper-planning`.
+
+1. **`deeper-planning`** — before any prompt exists. Restate the task in one line, apply
+   the four lenses (what an expert would add, the rawest source material, specific methods
+   and tools, an external check that proves the result), and propose a plan whose steps each
+   have a verifiable completion criterion. New work needs the developer's approval of the
+   plan before step 2.
+2. **`writing-plans`** — turns the approved plan into bounded Worker prompts in
+   `tasks/todo/` (frontmatter, naming and anatomy below, model choice recorded) and runs the
+   prompt gate with the Analyst.
+3. **`subagent-driven-development`** — dispatches approved prompts (`todo/`→`run/`,
+   RoadBoard `in_progress`, briefing with explicit role and model), then runs the output
+   review and the promote step (§Output gate).
+
+The chain applies to follow-ups too: a versioned prompt (`-v2`) or a prompt born from a
+review finding re-enters at `writing-plans` (and at `deeper-planning` when it changes the
+approach). The skills never override this document: both gates, the 3-round cap and the
+role limits stay binding.
+
 #### 1. Analyst — the review gate
 
-Reviews Worker prompts before they are spawned. Does NOT write code, does NOT write separate brief files, does NOT move lifecycle files, does NOT spawn subagents.
+Reviews Worker prompts before they are spawned (prompt gate) and Worker output before it is promoted (output review, §Output gate). Does NOT write code, does NOT write separate brief files, does NOT move lifecycle files, does NOT spawn subagents.
 
 The Analyst reads the prompt file the Architect drafted in `tasks/todo/` and, verifying it against RoadBoard, `PLAN.md`, docs, and source code, returns a verdict by editing the prompt's frontmatter and appending one round to its `## Review log`:
 
@@ -88,8 +121,8 @@ Spawning a Worker (only when `status: approved`):
    - The prompt file path (the subagent reads it directly).
    - Paths to relevant spec files and key source files.
    - Any context the subagent cannot derive from reading files alone.
-5. After the subagent reports completion, review the result (inspect changed files, run verification).
-6. If the result is correct, flip the corresponding checkboxes in `PLAN.md` and call `update_task_status` with `done`.
+5. When the Worker sets `output_status: pending`, submit the result to the Analyst for output review (§Output gate). On `changes-requested`, return the findings to the Worker; same 3-round cap.
+6. Promote only per §Output gate (re-run build and tests yourself), then flip the corresponding checkboxes in `PLAN.md` and call `update_task_status` with `done` and a `completionReport`.
 
 Worker subagent context: starts empty. It receives only the briefing prompt + auto-loaded `CLAUDE.md` + MCP tools. Everything it needs must be in the briefing or discoverable from the files listed.
 
@@ -110,11 +143,11 @@ Runs as a subagent spawned by the Architect via the Agent tool. The Architect's 
 
 Never picks up prompts autonomously. Worker does not scan `tasks/todo/`, does not infer which prompt to run next, and does not chain from one prompt to another. The Architect's briefing names the prompt; Worker executes only that prompt.
 
-In the subagent model the Architect already moved the file to `tasks/run/` before spawning. **The Worker does NOT close its own task.** When implementation is complete it sets frontmatter `output_status: pending` on the prompt in `tasks/run/` and stops. It does not move the file to `tasks/done/`. The output-gate (manual Architect verification) is the only path to `done/` (see §Output gate).
+In the subagent model the Architect already moved the file to `tasks/run/` before spawning. **The Worker does NOT close its own task.** When implementation is complete it sets frontmatter `output_status: pending` on the prompt in `tasks/run/` and stops. It does not move the file to `tasks/done/`. The output gate (Analyst output review, then Architect promote) is the only path to `done/` (see §Output gate).
 
 Worker may modify any source code, build config, tests, lockfiles, or generated assets required by the prompt.
 
-Worker is permitted to edit `PLAN.md` in exactly one way: flipping a checkbox `- [ ]` → `- [x]` when the corresponding prompt lands in `tasks/done/`. No additions, re-scoping, reorder, or annotation.
+Worker does NOT edit `PLAN.md`. The Architect flips the checkboxes after promoting the prompt.
 
 Worker does NOT:
 
@@ -144,8 +177,8 @@ Exactly three lifecycle folders. No `briefs/`, `for-analyst/`, `proposals/`, `in
 ```
 tasks/
 ├── todo/   # prompts being drafted/reviewed AND prompts approved-but-not-yet-spawned
-├── run/    # prompts a Worker is currently executing
-└── done/   # prompts a Worker has declared complete
+├── run/    # prompts a Worker is executing or whose output is under review
+└── done/   # prompts promoted after the output gate
 ```
 
 `tasks/` is gitignored — prompt files are working artifacts, not source. Use plain `mv` to move files between lifecycle folders. A prompt sits in `todo/` through the entire review loop; its frontmatter `status` distinguishes draft / in-review / changes-requested / approved / blocked-review.
@@ -188,10 +221,10 @@ The Analyst appends one section per round; never overwrites prior rounds.
 
 #### Output gate (run → done)
 
-`run/`→`done/` is a gated transition, not a Worker self-move. Two steps stand between a finished implementation and `done/`, both performed manually by the Architect — the CLI automation that used to run these (`scripts/agent-workflow.ts`) was retired; a redesign is pending:
+`run/`→`done/` is a gated transition, not a Worker self-move. Two steps stand between a finished implementation and `done/`. There is no workflow CLI for them (`scripts/agent-workflow.ts` was retired); skills that mention `review-output` and `promote` mean these two steps, performed by hand:
 
-1. **Verify the result** — read the actual diff (`git diff HEAD`) against the prompt's `## Scope` and `## Acceptance criteria`. Do not trust the Worker's self-report; re-run build and tests yourself. Record the verdict in the prompt: `output_status` → `approved` / `changes-requested`, `output_round` incremented, and a round appended to `## Output review log` (append-only, same shape as `## Review log`). Default to `changes-requested` when uncertain; after 3 rounds without approval, set `output_status: blocked-review` and escalate to the developer.
-2. **Promote** — move `run/`→`done/` only when, in order: (a) `output_status: approved`; (b) a re-executed build AND tests both exit 0 — the outcome is recorded in the `verification` block; (c) evidence is satisfied — if the prompt sets `requires_evidence: true` or carries a UI label (`label: ui` / `labels: [… ui …]`), `verification.evidence` must be a non-empty path to an existing file, and any non-empty `evidence` must point to a file that exists. `PLAN.md` flips and RoadBoard updates stay manual, as before.
+1. **Output review (Analyst)** — the Architect submits the prompt to the Analyst. The Analyst reads the full change — modified, staged **and new** files (`git diff HEAD` alone omits untracked files) — against the prompt's `## Scope` and `## Acceptance criteria`, does not trust the Worker's self-report, and may re-run tests and mutation checks (leaving no changes behind). It records the verdict in the prompt: `output_status` → `approved` / `changes-requested`, `output_round` incremented, and a round appended to `## Output review log` (append-only, same shape as `## Review log`). Default to `changes-requested` when uncertain; after 3 rounds without approval, set `output_status: blocked-review` and escalate to the developer.
+2. **Promote (Architect)** — move `run/`→`done/` only when, in order: (a) `output_status: approved`; (b) a re-executed build AND tests both exit 0 — the outcome is recorded in the `verification` block; (c) evidence is satisfied — if the prompt sets `requires_evidence: true` or carries a UI label (`label: ui` / `labels: [… ui …]`), `verification.evidence` must be a non-empty path to an existing file, and any non-empty `evidence` must point to a file that exists. `PLAN.md` flips and RoadBoard updates stay manual, as before.
 
 ```markdown
 ## Output review log
@@ -211,11 +244,11 @@ The Analyst appends one section per round; never overwrites prior rounds.
 | `todo/` | `todo/` | Analyst       | Writes verdict + appends a Review log round           |
 | `todo/` | `run/`  | **Architect** | Prompt is `approved`; before spawning the Worker      |
 | `run/`  | `run/`  | **Worker**    | Implementation done — sets `output_status: pending`, stops (does NOT move) |
-| `run/`  | `run/`  | **Architect** | Verifies the diff vs Scope/Acceptance criteria, writes an `output_status` verdict + Output review log round |
-| `run/`  | `done/` | **Architect** | `output_status: approved` + build/tests exit 0 + evidence satisfied — manually moves the file |
+| `run/`  | `run/`  | Analyst       | Reviews the full change vs Scope/Acceptance criteria, writes an `output_status` verdict + Output review log round |
+| `run/`  | `done/` | **Architect** | `output_status: approved` + re-run build/tests exit 0 + evidence satisfied — manually moves the file |
 | `run/`  | `run/`  | **Worker**    | Blocked — Worker appends `## Failure note` and stops  |
 
-Single-writer discipline: only Architect writes new files into `todo/`. The `run/`→`done/` move happens ONLY after Architect verification (never a Worker self-move). A file stuck in `run/` with a `## Failure note`, with `output_status: changes-requested`, or with `output_status: blocked-review`, signals human review is needed. Filesystem state is the single source of truth for task status.
+Single-writer discipline: only Architect writes new files into `todo/`. The `run/`→`done/` move happens ONLY through the output gate (never a Worker self-move). A file stuck in `run/` with a `## Failure note`, with `output_status: changes-requested`, or with `output_status: blocked-review`, signals human review is needed. Filesystem state is the single source of truth for task status.
 
 #### RoadBoard ↔ filesystem alignment (MANDATORY)
 
@@ -231,7 +264,7 @@ Update RoadBoard status in the same action as moving the file (`update_task_stat
 
 A file stuck in `tasks/run/` with a `## Failure note` signals that human review is needed. Worker never moves a failed prompt back to `todo/` and never to `done/`. The developer triages.
 
-`tasks/done/` means *"Worker declares complete"*, not *"developer has validated"*. Validation happens out-of-band.
+`tasks/done/` means *"promoted through both gates"*, not *"developer has accepted"*. Developer acceptance happens out-of-band.
 
 #### RoadBoard task title convention — `Area — description`
 
@@ -289,18 +322,22 @@ Every prompt begins with the frontmatter above, then contains these sections, in
 ---
 status: draft
 review_round: 0
+output_status: none
+output_round: 0
+verification:
+  build: unknown
+  tests: unknown
+  evidence: ""
 ---
 # <type>-<slug>: <one-line title>
 
 ## MANDATORY — Mark tasks done as you go
 
-After completing each task, you MUST immediately do TWO things:
+After completing each task, immediately mark its checklist item in this file as done
+(`- [ ]` → `- [x]`). Do NOT batch this at the end.
 
-1. This file: mark the checklist item as done (`- [ ]` → `- [x]`).
-2. PLAN.md: mark the corresponding task as done under section _{name}_
-   (skip this step for `fix-` prompts — they do not land in PLAN.md).
-
-Do NOT batch this at the end — do it after EACH task.
+Do NOT edit `PLAN.md` — the Architect flips it after promotion. When finished, set
+`output_status: pending` and stop; do not move this file.
 
 ## Context
 Why this work exists. Link to PLAN.md item, RoadBoard task / phase, or ADR.
@@ -326,6 +363,10 @@ Which PLAN.md section and items to toggle on completion.
 <!-- Appended by the Analyst during the review loop, one section per round.
      Never overwrite prior rounds. The Architect spawns a Worker only when the
      frontmatter status is `approved`. -->
+
+## Output review log
+<!-- Appended by the Analyst after the Worker sets output_status: pending.
+     Same format. The Architect promotes only on output_status: approved. -->
 ````
 
 #### Versioning prompts
@@ -345,14 +386,22 @@ If Worker believes the prompt is incorrect, ambiguous, or risky:
 3. Appends a `## Failure note` describing the concern.
 4. Does NOT redesign the approach unilaterally.
 
-Architect then either revises the prompt in place (same filename) or retracts it by moving to `done/` with a note explaining the retraction.
+Architect then either issues a versioned follow-up (`-v2.md`, per §Versioning prompts — a prompt a Worker has seen is never overwritten), which goes through `writing-plans` and the prompt gate again, or retracts it by appending a `## Retracted` note. A superseded or retracted prompt stays in `tasks/run/` with that note: `done/` is reachable only through the output gate.
+
+---
+
+### Signals for human review
+
+- A prompt in `tasks/run/` with a `## Failure note` → the Worker was blocked; the developer triages.
+- A prompt in `tasks/run/` with `output_status: changes-requested` after 3 rounds, or `blocked-review` → the output review did not pass; the developer triages.
+- A prompt in `tasks/todo/` with `status: blocked-review` → the prompt review exceeded 3 rounds; the developer decides.
 
 ---
 
 ### PLAN.md rules
 
 - `PLAN.md` is a design document, not a bug tracker. Only `feat-`, `enh-`, and `rework-` work appears in it. Bugfixes (`fix-`) never land in `PLAN.md` — they are tracked in `CHANGELOG.md` at bump time.
-- Only Worker (via a completed prompt) or the developer may flip `PLAN.md` checkboxes. Architect never toggles `[ ]` / `[x]` on its own initiative, except when reviewing a completed Worker subagent result.
+- Only the Architect (after promoting a prompt through the output gate) or the developer may flip `PLAN.md` checkboxes. Workers never edit `PLAN.md`.
 - When Architect rewrites a section of `PLAN.md`, it preserves existing checkbox state.
 - When Architect adds a new sprint or milestone, the corresponding prompt goes into `tasks/todo/` in the same turn.
 - `PLAN.md` and RoadBoard must stay in sync: RoadBoard phases ↔ `PLAN.md` milestones; RoadBoard tasks ↔ `PLAN.md` checkboxes.
@@ -364,9 +413,9 @@ Architect then either revises the prompt in place (same filename) or retracts it
 Before stating anything about project or task state:
 
 - Check the filesystem first (`ls`, directory listing, file existence) — or via Serena (`list_dir`, `find_file`).
-- `tasks/todo/` = not picked up; `tasks/run/` = Worker working; `tasks/done/` = Worker declares complete.
+- `tasks/todo/` = not picked up; `tasks/run/` = Worker working or output under review; `tasks/done/` = promoted through both gates.
 - Never trust summaries from previous sessions — verify.
-- `tasks/done/` means *"Worker declares done"* — to confirm a feature is actually present, verify the code (symbol exists via `find_symbol`, function is called, file is present).
+- `tasks/done/` means *"promoted"*, not *"accepted"* — to confirm a feature is actually present, verify the code (symbol exists via `find_symbol`, function is called, file is present).
 - If unsure a file exists, check before editing.
 
 Non-negotiable. No exceptions.

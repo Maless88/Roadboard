@@ -206,17 +206,20 @@ task naming, PLAN.md rules, verification/RoadBoard discipline): `docs/ai-workflo
 The Architect MUST read it in full before drafting a prompt, reviewing a Worker's output,
 promoting a task, or editing `PLAN.md`. The Analyst MUST read it in full before writing a verdict.
 
+- **Skill chain** (every task, follow-ups included): invoke `deeper-planning` → `writing-plans`
+  → `subagent-driven-development` explicitly with the Skill tool, in that order.
+- **Two gates**: Analyst prompt review before a Worker is spawned; Analyst output review, then
+  Architect promote (re-run build and tests) before `tasks/done/`. 3-round cap on each.
 - **Default role**: Architect, unless the developer assigns another role. A subagent briefing
   must explicitly declare its role: *"You are running in Worker role."* / *"... Analyst role."*
 - **Lifecycle folders**: `tasks/todo/` (drafting/review, or approved-but-not-yet-spawned),
-  `tasks/run/` (a Worker is executing), `tasks/done/` (Worker declared complete —
-  reachable only through the Architect's output gate, never a Worker self-move).
+  `tasks/run/` (a Worker is executing, or its output is under review), `tasks/done/`
+  (promoted — reachable only through the output gate, never a Worker self-move).
 - **Worker rules** (binding, no exceptions):
   - Execute ONLY the prompt named in the briefing. No scope expansion — collateral findings
     go in a `## Observations` block, not inline fixes.
   - On ambiguity or perceived risk: append `## Failure note`, stop, do not redesign.
   - On completion: set `output_status: pending` in the prompt frontmatter and stop —
     never move the file to `tasks/done/`.
-  - May flip `PLAN.md` checkboxes ONLY when the corresponding prompt lands in `tasks/done/`
-    (no additions, re-scoping, reorder, or annotation).
+  - Never edits `PLAN.md` — the Architect flips checkboxes after promotion.
   - Never commits unless the prompt explicitly asks.

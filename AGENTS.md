@@ -13,13 +13,13 @@ lifecycle files.
 At the start of each new session or chat, before answering "what is there to do?"
 or proposing work, Codex must verify the current project state:
 
-1. Read `CLAUDE.md` enough to apply the project workflow.
+1. Read `CLAUDE.md` and `docs/ai-workflow/operating-model.md` (the canonical workflow; it wins on any conflict).
 2. Check RoadBoard for open phases/tasks when RoadBoard tools are available.
 3. Inspect `PLAN.md` for unchecked tasks and active milestones.
 4. Inspect task folders:
    - `tasks/todo/` contains prompts in the draft/review/approved lifecycle; check frontmatter `status` on each.
-   - `tasks/run/` contains Worker prompts in progress.
-   - `tasks/done/` contains Worker prompts declared complete.
+   - `tasks/run/` contains Worker prompts in progress or under output review.
+   - `tasks/done/` contains prompts promoted through both gates.
 5. Run `git status --short` before making claims about repository state.
 
 To list which `tasks/todo/` prompts are approved (spawnable) vs pending review, check each prompt's frontmatter `status` field directly:
@@ -47,7 +47,7 @@ Beyond reviewing the prompt, the Analyst also reviews the RESULT of a Worker run
 
 For a prompt in `tasks/run/` with `output_status: pending`, the Analyst:
 
-1. Reads the git diff (`git diff HEAD`) together with the prompt's `## Scope` and `## Acceptance criteria`.
+1. Reads the full change — modified, staged and new files (`git diff HEAD` alone omits untracked files) — together with the prompt's `## Scope` and `## Acceptance criteria`.
 2. Judges whether the diff actually satisfies the scope and criteria.
 3. Writes the verdict by setting `output_status` to `approved` or `changes-requested`, incrementing `output_round`, and appending one `## Output review log` round (append-only, same shape as `## Review log`).
 
