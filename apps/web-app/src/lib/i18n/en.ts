@@ -1038,6 +1038,7 @@ export const enDict: Dictionary = {
         BadTimestamp: 'has an invalid date',
         LimitExceeded: 'exceeds a size or count limit',
       } as Record<string, string>,
+      badValueFreeText: 'has an invalid value: it is empty or contains a NUL character (U+0000)',
       portable: (entity: string, location: string, reason: string) =>
         `Invalid file: ${entity}${location} ${reason}.`,
       portableMalformed: (line: number, column: number) =>

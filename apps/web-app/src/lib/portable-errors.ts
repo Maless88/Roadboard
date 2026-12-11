@@ -6,6 +6,11 @@ export type PortableContext = 'import' | 'export';
 type ErrorsDict = Dictionary['portability']['errors'];
 
 // Refs and fields come from the server: render them only when they look like identifiers.
+// Fields where BadValue can only mean empty-where-required or U+0000 (completionNotes excluded).
+const FREE_TEXT_FIELDS = new Set([
+  'name', 'slug', 'title', 'description', 'summary', 'rationale', 'outcome', 'body',
+]);
+
 const SAFE_TOKEN = /^[A-Za-z0-9_.\-[\]]{1,64}$/;
 
 
@@ -51,7 +56,9 @@ function formatPortable(p: PortableBody, t: ErrorsDict): string {
   }
 
   const entity = t.entities[p.entity] ?? t.entities.document;
-  const reason = t.kinds[p.kind] ?? t.kinds.BadValue;
+  const reason = p.kind === 'BadValue' && p.field !== null && FREE_TEXT_FIELDS.has(p.field)
+    ? t.badValueFreeText
+    : t.kinds[p.kind] ?? t.kinds.BadValue;
   const ref = p.ref !== null && SAFE_TOKEN.test(p.ref) ? t.locationRef(p.ref) : '';
   const field = p.field !== null && SAFE_TOKEN.test(p.field) ? t.locationField(p.field) : '';
 

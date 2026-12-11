@@ -1036,6 +1036,7 @@ export const itDict = {
         BadTimestamp: 'ha una data non valida',
         LimitExceeded: 'supera un limite di dimensione o quantità',
       } as Record<string, string>,
+      badValueFreeText: 'ha un valore non valido: è vuoto oppure contiene un carattere NUL (U+0000)',
       portable: (entity: string, location: string, reason: string) =>
         `File non valido: ${entity}${location} ${reason}.`,
       portableMalformed: (line: number, column: number) =>

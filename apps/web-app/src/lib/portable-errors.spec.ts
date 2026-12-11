@@ -30,6 +30,32 @@ describe('formatPortableError', () => {
   });
 
 
+  it('explains a BadValue in a free-text field, in English and Italian', () => {
+
+    const body = { error: { entity: 'task', ref: 'task-1', field: 'title', kind: 'BadValue' } };
+
+    expect(formatPortableError(400, body, 'import', t)).toBe(
+      'Invalid file: a task "task-1", field "title", has an invalid value: it is empty or contains a NUL character (U+0000).',
+    );
+    expect(formatPortableError(400, body, 'import', itDict.portability.errors)).toContain(
+      'ha un valore non valido: è vuoto oppure contiene un carattere NUL (U+0000).',
+    );
+  });
+
+
+  it.each(['phaseRef', 'status', 'completionNotes'])('keeps the plain sentence for BadValue in %s', (field) => {
+
+    const text = formatPortableError(
+      400,
+      { error: { entity: 'task', ref: 'task-1', field, kind: 'BadValue' } },
+      'import',
+      t,
+    );
+
+    expect(text).toBe(`Invalid file: a task "task-1", field "${field}", has an invalid value.`);
+  });
+
+
   it('formats Malformed with line and column', () => {
 
     const text = formatPortableError(
