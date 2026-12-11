@@ -16,13 +16,14 @@ import type { AuthUser } from '../../common/auth-user';
 import { CurrentUser } from '../../common/user.decorator';
 import { GrantCheckGuard } from '../../common/grant-check.guard';
 import { FindTasksQueryDto } from '../../common/query.dto';
-import { RequireGrant } from '../../common/require-grant.decorator';
+import { GrantResource, RequireGrant } from '../../common/require-grant.decorator';
 import { TasksService } from './tasks.service';
 import { CreateTaskDto } from './create-task.dto';
 import { UpdateTaskDto } from './update-task.dto';
 
 
 @UseGuards(AuthGuard, GrantCheckGuard)
+@GrantResource('task')
 @Controller('tasks')
 export class TasksController {
 

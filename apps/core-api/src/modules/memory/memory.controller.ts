@@ -16,13 +16,14 @@ import type { AuthUser } from '../../common/auth-user';
 import { CurrentUser } from '../../common/user.decorator';
 import { GrantCheckGuard } from '../../common/grant-check.guard';
 import { FindMemoryQueryDto } from '../../common/query.dto';
-import { RequireGrant } from '../../common/require-grant.decorator';
+import { GrantResource, RequireGrant } from '../../common/require-grant.decorator';
 import { MemoryService } from './memory.service';
 import { CreateMemoryEntryDto } from './create-memory-entry.dto';
 import { UpdateMemoryEntryDto } from './update-memory-entry.dto';
 
 
 @UseGuards(AuthGuard, GrantCheckGuard)
+@GrantResource('memory')
 @Controller('memory')
 export class MemoryController {
 

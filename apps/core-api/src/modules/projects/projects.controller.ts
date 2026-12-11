@@ -14,7 +14,7 @@ import { GrantType } from '@roadboard/domain';
 import { AuthGuard } from '../../common/auth.guard';
 import { GrantCheckGuard } from '../../common/grant-check.guard';
 import { FindProjectsQueryDto } from '../../common/query.dto';
-import { RequireGrant } from '../../common/require-grant.decorator';
+import { GrantResource, RequireGrant } from '../../common/require-grant.decorator';
 import { CurrentUser } from '../../common/user.decorator';
 import type { AuthUser } from '../../common/auth-user';
 import { ProjectsService } from './projects.service';
@@ -23,6 +23,7 @@ import { UpdateProjectDto } from './update-project.dto';
 
 
 @UseGuards(AuthGuard, GrantCheckGuard)
+@GrantResource('project')
 @Controller('projects')
 export class ProjectsController {
 

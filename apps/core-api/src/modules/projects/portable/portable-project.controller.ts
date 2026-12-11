@@ -18,7 +18,7 @@ import type { Includes } from '@roadboard/portable-project';
 import { AuthGuard } from '../../../common/auth.guard';
 import type { AuthUser } from '../../../common/auth-user';
 import { GrantCheckGuard } from '../../../common/grant-check.guard';
-import { RequireGrant } from '../../../common/require-grant.decorator';
+import { GrantResource, RequireGrant } from '../../../common/require-grant.decorator';
 import { CurrentUser } from '../../../common/user.decorator';
 import { WebSessionGuard } from '../../../common/web-session.guard';
 import { PortableProjectService } from './portable-project.service';
@@ -82,6 +82,7 @@ function rawFile(req: RawRequest): Buffer {
 
 // Web sessions only: MCP-token callers get 403 on every route here.
 @UseGuards(AuthGuard, WebSessionGuard, GrantCheckGuard)
+@GrantResource('project')
 @Controller('projects')
 export class PortableProjectController {
 

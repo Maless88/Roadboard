@@ -16,13 +16,14 @@ import type { AuthUser } from '../../common/auth-user';
 import { CurrentUser } from '../../common/user.decorator';
 import { GrantCheckGuard } from '../../common/grant-check.guard';
 import { FindPhasesQueryDto } from '../../common/query.dto';
-import { RequireGrant } from '../../common/require-grant.decorator';
+import { GrantResource, RequireGrant } from '../../common/require-grant.decorator';
 import { PhasesService } from './phases.service';
 import { CreatePhaseDto } from './create-phase.dto';
 import { UpdatePhaseDto } from './update-phase.dto';
 
 
 @UseGuards(AuthGuard, GrantCheckGuard)
+@GrantResource('phase')
 @Controller('phases')
 export class PhasesController {
 

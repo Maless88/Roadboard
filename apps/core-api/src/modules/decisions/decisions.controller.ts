@@ -16,13 +16,14 @@ import type { AuthUser } from '../../common/auth-user';
 import { CurrentUser } from '../../common/user.decorator';
 import { GrantCheckGuard } from '../../common/grant-check.guard';
 import { FindDecisionsQueryDto } from '../../common/query.dto';
-import { RequireGrant } from '../../common/require-grant.decorator';
+import { GrantResource, RequireGrant } from '../../common/require-grant.decorator';
 import { DecisionsService } from './decisions.service';
 import { CreateDecisionDto } from './create-decision.dto';
 import { UpdateDecisionDto } from './update-decision.dto';
 
 
 @UseGuards(AuthGuard, GrantCheckGuard)
+@GrantResource('decision')
 @Controller('decisions')
 export class DecisionsController {
 

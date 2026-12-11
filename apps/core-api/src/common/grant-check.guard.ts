@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   CanActivate,
   ExecutionContext,
   ForbiddenException,
@@ -10,7 +11,7 @@ import { Reflector } from '@nestjs/core';
 import { PrismaClient } from '@roadboard/database';
 import { GrantType } from '@roadboard/domain';
 import { optionalEnv } from '@roadboard/config';
-import { REQUIRED_GRANT_KEY } from './require-grant.decorator';
+import { GRANT_RESOURCE_KEY, type GrantResourceType, REQUIRED_GRANT_KEY } from './require-grant.decorator';
 
 
 interface GrantCheckResponse {
@@ -62,9 +63,15 @@ export class GrantCheckGuard implements CanActivate {
       throw new ForbiddenException('User not authenticated');
     }
 
-    const projectId = await this.resolveProjectId(request);
+    const resource = this.reflector.getAllAndOverride<GrantResourceType | undefined>(
+      GRANT_RESOURCE_KEY,
+      [context.getHandler(), context.getClass()],
+    );
+    const projectId = await this.resolveProjectId(request, resource);
 
-    if (!projectId) {
+    // The only path that skips the grant check: the route carries no projectId anywhere and no
+    // bare :id (e.g. a list endpoint called without a projectId filter).
+    if (projectId === undefined) {
       return true;
     }
 
@@ -105,65 +112,98 @@ export class GrantCheckGuard implements CanActivate {
   }
 
 
-  private async resolveProjectId(request: Record<string, unknown>): Promise<string | undefined> {
+  /**
+   * The project the request acts on. Candidates: every present `projectId` in params, query and
+   * (plain-object) body, plus the project of a bare `params.id` when there is no
+   * `params.projectId`, looked up only in the table the controller declares with `@GrantResource`. All candidates must agree; a present `projectId` must be a non-empty
+   * string. Returns `undefined` only when there is no candidate at all.
+   */
+  private async resolveProjectId(
+    request: Record<string, unknown>,
+    resource: GrantResourceType | undefined,
+  ): Promise<string | undefined> {
 
-    const body = request.body as Record<string, unknown> | undefined;
+    const params = asRecord(request.params);
+    const query = asRecord(request.query);
+    const body = isPlainObject(request.body) ? request.body : undefined;
 
-    if (body && typeof body.projectId === 'string') {
-      return body.projectId;
-    }
+    const candidates: string[] = [];
 
-    const query = request.query as Record<string, unknown> | undefined;
+    // Shape first (400), then the :id lookup (403 when unknown), then the match (400).
+    for (const container of [params, query, body]) {
 
-    if (query && typeof query.projectId === 'string') {
-      return query.projectId;
-    }
-
-    const params = request.params as Record<string, unknown> | undefined;
-
-    if (params && typeof params.projectId === 'string') {
-      return params.projectId;
-    }
-
-    // Resolve via DB when only a resource ID is in params (e.g. PATCH /tasks/:id).
-    // Every project-scoped table addressed by a bare :id must be resolvable here,
-    // otherwise the grant check would silently no-op (cross-project IDOR).
-    if (params && typeof params.id === 'string') {
-
-      const id = params.id;
-
-      const project = await this.prisma.project.findUnique({
-        where: { id },
-        select: { id: true },
-      }).catch(() => null);
-
-      if (project) {
-        return project.id;
+      if (!container || !Object.hasOwn(container, 'projectId')) {
+        continue;
       }
 
-      const lookups: Array<() => Promise<{ projectId: string } | null>> = [
-        () => this.prisma.task.findUnique({ where: { id }, select: { projectId: true } }),
-        () => this.prisma.phase.findUnique({ where: { id }, select: { projectId: true } }),
-        () => this.prisma.decision.findUnique({ where: { id }, select: { projectId: true } }),
-        () => this.prisma.memoryEntry.findUnique({ where: { id }, select: { projectId: true } }),
-        () => this.prisma.codeRepository.findUnique({ where: { id }, select: { projectId: true } }),
-        () => this.prisma.domainGroup.findUnique({ where: { id }, select: { projectId: true } }),
-      ];
+      const value = container.projectId;
 
-      for (const lookup of lookups) {
-
-        const row = await lookup().catch(() => null);
-
-        if (row) {
-          return row.projectId;
-        }
+      if (typeof value !== 'string' || value.length === 0) {
+        throw new BadRequestException('projectId must be a non-empty string.');
       }
 
-      // Fail closed: a bare :id that matches no known project-scoped resource
-      // must not silently bypass the grant check.
+      candidates.push(value);
+    }
+
+    if (params && !Object.hasOwn(params, 'projectId') && typeof params.id === 'string') {
+      candidates.push(await this.resolveResourceProject(resource, params.id));
+    }
+
+    if (candidates.length === 0) {
+      return undefined;
+    }
+
+    if (candidates.some((candidate) => candidate !== candidates[0])) {
+      throw new BadRequestException('projectId does not match the resource.');
+    }
+
+    return candidates[0];
+  }
+
+
+  // Resolve via DB when only a resource ID is in params (e.g. PATCH /tasks/:id). Only the table the
+  // route declares is searched: ids are client-supplied, so a first-match lookup across tables
+  // would let a project created with another resource's id decide the grant check.
+  private async resolveResourceProject(resource: GrantResourceType | undefined, id: string): Promise<string> {
+
+    const lookups: Record<GrantResourceType, () => Promise<{ projectId: string } | null>> = {
+      project: async () => {
+        const project = await this.prisma.project.findUnique({ where: { id }, select: { id: true } });
+        return project ? { projectId: project.id } : null;
+      },
+      task: () => this.prisma.task.findUnique({ where: { id }, select: { projectId: true } }),
+      phase: () => this.prisma.phase.findUnique({ where: { id }, select: { projectId: true } }),
+      decision: () => this.prisma.decision.findUnique({ where: { id }, select: { projectId: true } }),
+      memory: () => this.prisma.memoryEntry.findUnique({ where: { id }, select: { projectId: true } }),
+    };
+
+    // Fail closed: an undeclared resource type, or an id that matches no row of the declared
+    // table, must not silently bypass the grant check.
+    const lookup = resource ? lookups[resource] : undefined;
+    const row = lookup ? await lookup().catch(() => null) : null;
+
+    if (!row) {
       throw new ForbiddenException('Unable to resolve project for grant check');
     }
 
-    return undefined;
+    return row.projectId;
   }
+}
+
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === 'object' ? (value as Record<string, unknown>) : undefined;
+}
+
+
+// JSON bodies only: Buffers (octet-stream), streams, arrays and multipart values are not candidates.
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+
+  if (value === null || typeof value !== 'object') {
+    return false;
+  }
+
+  const proto = Object.getPrototypeOf(value);
+
+  return proto === Object.prototype || proto === null;
 }

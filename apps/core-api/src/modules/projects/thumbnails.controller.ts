@@ -10,7 +10,7 @@ import {
 import { GrantType } from '@roadboard/domain';
 import { AuthGuard } from '../../common/auth.guard';
 import { GrantCheckGuard } from '../../common/grant-check.guard';
-import { RequireGrant } from '../../common/require-grant.decorator';
+import { GrantResource, RequireGrant } from '../../common/require-grant.decorator';
 import { ThumbnailsService } from './thumbnails.service';
 
 
@@ -18,6 +18,7 @@ const MAX_BYTES = 2 * 1024 * 1024;
 
 
 @UseGuards(AuthGuard, GrantCheckGuard)
+@GrantResource('project')
 @Controller('projects')
 export class ThumbnailsController {
 
