@@ -6,7 +6,6 @@ import { archiveProjectAction } from '@/app/actions';
 import { useDict } from '@/lib/i18n/locale-context';
 import { useToast } from '@/lib/toast-context';
 import { withToast } from '@/lib/with-toast';
-import { resolveThumbnailUrl } from '@/lib/thumbnail-url';
 import type { Project, DashboardSnapshot } from '@/lib/api';
 
 
@@ -129,7 +128,7 @@ export function SwipeableProjectCard({ project, snap }: Props) {
 
   const revealWidth = Math.abs(offset);
   const isCompleted = project.status === 'completed';
-  const thumbnailUrl = resolveThumbnailUrl(project.thumbnailUrl);
+  const thumbnailUrl = project.thumbnailUrl;
 
   return (
     <div
