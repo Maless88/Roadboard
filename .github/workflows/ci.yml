@@ -103,6 +103,7 @@ jobs:
       DATABASE_URL: postgresql://roadboard:roadboard@localhost:5433/roadboard
       CORE_API_URL: http://localhost:3001
       AUTH_URL: http://localhost:3002
+      SEED_ADMIN_PASSWORD: e2e-admin-${{ github.run_id }}-${{ github.run_attempt }}
 
     steps:
       - uses: actions/checkout@v4
@@ -125,8 +126,6 @@ jobs:
         run: pnpm turbo build
 
       - name: Run migrations and seed
-        env:
-          SEED_ADMIN_PASSWORD: ${{ secrets.SEED_ADMIN_PASSWORD }}
         run: pnpm --filter @roadboard/database exec prisma migrate deploy && pnpm db:seed
 
       - name: Install Playwright browsers
@@ -154,7 +153,7 @@ jobs:
 
       - name: Run Playwright tests
         env:
-          E2E_ADMIN_PASSWORD: ${{ secrets.SEED_ADMIN_PASSWORD }}
+          E2E_ADMIN_PASSWORD: ${{ env.SEED_ADMIN_PASSWORD }}
           E2E_PORTABLE_PASSWORD: e2e-${{ github.run_id }}-${{ github.run_attempt }}
           E2E_CORE_URL: ${{ env.CORE_API_URL }}
           E2E_AUTH_URL: ${{ env.AUTH_URL }}
