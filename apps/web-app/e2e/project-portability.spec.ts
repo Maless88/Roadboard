@@ -168,7 +168,7 @@ test.describe('Project portability', () => {
       });
     }
 
-    await api.dispose();
+    await api?.dispose();
   });
 
 
