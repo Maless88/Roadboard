@@ -4,7 +4,6 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { updateProjectAction, uploadProjectThumbnailAction } from '@/app/actions';
 import { useDict } from '@/lib/i18n/locale-context';
-import { resolveThumbnailUrl } from '@/lib/thumbnail-url';
 
 
 interface Props {
@@ -73,17 +72,15 @@ export function EditThumbnailForm({ projectId, initialHomeUrl, initialThumbnailU
     router.refresh();
   }
 
-  const resolvedSrc = resolveThumbnailUrl(thumbnailUrl);
-
   return (
     <div className="rounded-xl p-5 space-y-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
       <div>
         <p className="text-xs uppercase tracking-wide text-gray-500 mb-2">Thumbnail</p>
 
-        {resolvedSrc ? (
+        {thumbnailUrl ? (
           /* eslint-disable-next-line @next/next/no-img-element */
           <img
-            src={resolvedSrc}
+            src={thumbnailUrl}
             alt="Project thumbnail"
             className="w-full max-w-xs rounded-lg"
             style={{ aspectRatio: '16 / 9', objectFit: 'cover' }}

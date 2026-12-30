@@ -77,7 +77,8 @@ export class JobsService {
       'refresh',
       { projectId },
       {
-        jobId: `thumbnail-${projectId}`,
+        // Not jobId: a kept finished job with the same id would make BullMQ ignore every later add.
+        deduplication: { id: projectId },
         removeOnComplete: 100,
         removeOnFail: 50,
         attempts: 2,
