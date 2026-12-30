@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { getToken } from '@/lib/auth';
-import { validateSession, listProjects, listTeams, listMyActiveTeams } from '@/lib/api';
+import { validateSession, listProjects, listMyActiveTeams } from '@/lib/api';
 import { getDict } from '@/lib/i18n';
 import { AppShell } from '@/components/app-shell';
 import { AutoRefresh } from '@/components/auto-refresh';
@@ -18,11 +18,10 @@ export default async function DashboardPage() {
 
   if (!token) redirect('/login');
 
-  const [session, dict, projects, teams, activeTeams] = await Promise.all([
+  const [session, dict, projects, activeTeams] = await Promise.all([
     validateSession(token),
     getDict(),
     listProjects(token).catch(() => [] as Project[]),
-    listTeams(token).catch(() => []),
     listMyActiveTeams(token).catch(() => []),
   ]);
 
@@ -54,7 +53,7 @@ export default async function DashboardPage() {
             </div>
             <div className="flex items-center gap-2">
               <ImportProjectDialog teams={activeTeams} />
-              <CreateProjectForm teams={teams} />
+              <CreateProjectForm teams={activeTeams} />
             </div>
           </div>
 
