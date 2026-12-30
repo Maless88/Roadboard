@@ -17,6 +17,7 @@ import {
   SEARCH_MEMORY_TOOL,
   GET_ARCHITECTURE_MAP_TOOL,
   GET_NODE_CONTEXT_TOOL,
+  GET_CHANGE_IMPACT_TOOL,
   GET_ARCHITECTURE_SNAPSHOT_TOOL,
   CREATE_ARCHITECTURE_REPOSITORY_TOOL,
   CREATE_ARCHITECTURE_NODE_TOOL,
@@ -32,8 +33,8 @@ import { LEGACY_TITLE_REGEX, checkLegacyTitle } from './naming';
 
 describe('MCP_TOOLS', () => {
 
-  it('exports exactly 25 tools', () => {
-    expect(MCP_TOOLS).toHaveLength(25);
+  it('exports exactly 26 tools', () => {
+    expect(MCP_TOOLS).toHaveLength(26);
   });
 
   it('all tools have name, description and inputSchema', () => {
@@ -272,6 +273,12 @@ describe('codeflow tools', () => {
   it('get_architecture_map requires projectId', () => {
     expect(GET_ARCHITECTURE_MAP_TOOL.name).toBe('get_architecture_map');
     expect(GET_ARCHITECTURE_MAP_TOOL.inputSchema.required).toContain('projectId');
+  });
+
+  it('get_change_impact requires projectId and nodeId, with an optional positive integer depth', () => {
+    expect(GET_CHANGE_IMPACT_TOOL.name).toBe('get_change_impact');
+    expect(GET_CHANGE_IMPACT_TOOL.inputSchema.required).toEqual(['projectId', 'nodeId']);
+    expect(GET_CHANGE_IMPACT_TOOL.inputSchema.properties).toHaveProperty('depth', expect.objectContaining({ type: 'integer', minimum: 1 }));
   });
 
   it('get_node_context requires projectId and nodeId', () => {

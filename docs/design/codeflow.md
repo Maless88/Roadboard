@@ -6,7 +6,7 @@
 > **How reality differs (as of 2026-07):**
 > - The graph is stored in **Memgraph 2.18.1** (`packages/graph-db`, Bolt :7687), **not** PostgreSQL. Postgres holds only scan metadata (`CodeRepository`, `ArchitectureSnapshot`) plus `DomainGroup` and the `GraphSyncEvent` outbox.
 > - The Prisma models `ArchitectureNode/Edge/Annotation/Link` and `ImpactAnalysis` do **not** exist (nodes/edges/links/annotations live in Memgraph).
-> - There is **no** `get_change_impact` MCP tool — impact is served via REST (`GET .../graph/nodes/:id/impact`). Real MCP tools: `get_architecture_map`, `get_architecture_snapshot`, `get_node_context`, `create_architecture_*`, `ingest_architecture`, `link_task_to_node`.
+> - Impact is served via REST (`GET .../graph/nodes/:id/impact`) and the `get_change_impact` MCP tool. Real MCP tools: `get_architecture_map`, `get_architecture_snapshot`, `get_node_context`, `get_change_impact`, `create_architecture_*`, `ingest_architecture`, `link_task_to_node`.
 > - The scan queue is **`deep-code-scan`** (`QUEUE_DEEP_CODE_SCAN`), not `QUEUE_ARCHITECTURE_SCAN`.
 > - Real code paths: backend `apps/core-api/src/modules/codeflow/`; frontend `apps/web-app/src/app/projects/[id]/codeflow/`.
 > - Authoritative state: `docs/adr/0001-deep-code-map-memgraph-schema.md` and `packages/graph-db/src/schema.ts`.
@@ -141,8 +141,8 @@ get_architecture_map(projectId, level?: "overview" | "modules")
 get_node_context(projectId, nodeId)
 // → { node, annotations, openTasks, recentDecisions, linkedMemory, impactedBy }
 
-get_change_impact(projectId, nodeId)
-// → { direct: NodeSummary[], indirect: NodeSummary[], linkedEntities }
+get_change_impact(projectId, nodeId, depth?)
+// → { direct: NodeSummary[], indirect?: NodeSummary[], remote?: NodeSummary[] }
 
 get_architecture_snapshot(projectId)
 // → { summary, nodeCount, edgeCount, criticalNodes, recentAnnotations, topImpactNodes }
