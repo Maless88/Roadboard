@@ -124,11 +124,11 @@ describe('GraphService (Memgraph single source of truth)', () => {
       const graph = makeGraph(() => Promise.resolve([mgNode]));
       const svc = makeService(graph);
 
-      const result = await svc.getNode('n1') as { id: string; annotations: unknown[]; links: unknown[] };
+      const result = await svc.getNode('n1', 'p1') as { id: string; annotations: unknown[]; links: unknown[] };
 
       expect(graph.run).toHaveBeenCalledTimes(1);
       const [, params, opts] = graph.run.mock.calls[0];
-      expect(params).toEqual({ id: 'n1' });
+      expect(params).toEqual({ id: 'n1', projectId: 'p1' });
       expect(opts).toEqual({ mode: 'read' });
       expect(result.id).toBe('n1');
       expect(result.annotations).toEqual(mgNode.annotations);
@@ -140,7 +140,7 @@ describe('GraphService (Memgraph single source of truth)', () => {
       const graph = makeGraph(() => Promise.resolve([]));
       const svc = makeService(graph);
 
-      await expect(svc.getNode('missing')).rejects.toBeInstanceOf(NotFoundException);
+      await expect(svc.getNode('missing', 'p1')).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 
@@ -162,10 +162,12 @@ describe('GraphService (Memgraph single source of truth)', () => {
       });
       const svc = makeService(graph);
 
-      await svc.updateNode('n1', { name: 'renamed' } as never, MOCK_USER);
+      await svc.updateNode('n1', 'p1', { name: 'renamed' } as never, MOCK_USER);
 
       const writeCall = graph.run.mock.calls.find((c) => (c[0] as string).includes('SET n.name = coalesce'));
       expect(writeCall).toBeDefined();
+      expect(writeCall![0]).toContain('MATCH (n {id: $id, projectId: $projectId})');
+      expect(writeCall![1]).toMatchObject({ id: 'n1', projectId: 'p1' });
       expect(writeCall![2]).toEqual({ mode: 'write' });
       expect(audit.recordForUser).toHaveBeenCalledWith(
         MOCK_USER, 'node.updated', 'architecture_node', 'n1', 'p1', expect.any(Object),
@@ -180,7 +182,7 @@ describe('GraphService (Memgraph single source of truth)', () => {
       const graph = makeGraph(() => Promise.resolve([{ id: 'n1', projectId: 'p1', isManual: false, links: [], annotations: [] }]));
       const svc = makeService(graph);
 
-      await expect(svc.deleteNode('n1', MOCK_USER)).rejects.toThrow(/auto-generated/i);
+      await expect(svc.deleteNode('n1', 'p1', MOCK_USER)).rejects.toThrow(/auto-generated/i);
     });
 
 
@@ -197,7 +199,7 @@ describe('GraphService (Memgraph single source of truth)', () => {
       });
       const svc = makeService(graph);
 
-      await svc.deleteNode('n1', MOCK_USER);
+      await svc.deleteNode('n1', 'p1', MOCK_USER);
 
       const deleteCall = graph.run.mock.calls.find((c) => (c[0] as string).includes('DETACH DELETE n'));
       expect(deleteCall).toBeDefined();
@@ -256,6 +258,21 @@ describe('GraphService (Memgraph single source of truth)', () => {
 
       expect(audit.recordForUser).not.toHaveBeenCalled();
     });
+
+
+    it('matches both endpoints by project', async () => {
+      const graph = makeGraph(() => Promise.resolve([{ created: 0 }]));
+      const svc = makeService(graph);
+
+      await expect(svc.createEdge('p1', {
+        fromNodeId: 'a', toNodeId: 'other', edgeType: 'depends_on',
+      } as never, MOCK_USER)).rejects.toBeInstanceOf(NotFoundException);
+
+      const [cypher, params] = graph.run.mock.calls[0];
+      expect(cypher).toContain('(a {id: $fromId, projectId: $projectId}), (b {id: $toId, projectId: $projectId})');
+      expect(params).toMatchObject({ fromId: 'a', toId: 'other', projectId: 'p1' });
+      expect(audit.recordForUser).not.toHaveBeenCalled();
+    });
   });
 
 
@@ -274,7 +291,7 @@ describe('GraphService (Memgraph single source of truth)', () => {
       });
       const svc = makeService(graph);
 
-      await svc.deleteEdge('e1', MOCK_USER);
+      await svc.deleteEdge('e1', 'p1', MOCK_USER);
 
       const deleteCall = graph.run.mock.calls.find((c) => (c[0] as string).includes('DELETE r'));
       expect(deleteCall).toBeDefined();
@@ -290,7 +307,7 @@ describe('GraphService (Memgraph single source of truth)', () => {
       const graph = makeGraph(() => Promise.resolve([]));
       const svc = makeService(graph);
 
-      await expect(svc.deleteEdge('missing', MOCK_USER)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(svc.deleteEdge('missing', 'p1', MOCK_USER)).rejects.toBeInstanceOf(NotFoundException);
     });
 
 
@@ -300,7 +317,7 @@ describe('GraphService (Memgraph single source of truth)', () => {
       }]));
       const svc = makeService(graph);
 
-      await expect(svc.deleteEdge('e1', MOCK_USER)).rejects.toThrow(/auto-generated/i);
+      await expect(svc.deleteEdge('e1', 'p1', MOCK_USER)).rejects.toThrow(/auto-generated/i);
     });
   });
 
@@ -334,12 +351,27 @@ describe('GraphService (Memgraph single source of truth)', () => {
   });
 
 
+  describe('listLinks', () => {
+
+    it('matches links by node and project', async () => {
+      const graph = makeGraph(() => Promise.resolve([{ id: 'n1', projectId: 'p1' }]));
+      const svc = makeService(graph);
+
+      await svc.listLinks('n1', 'p1');
+
+      const [cypher, params] = graph.run.mock.calls[1];
+      expect(cypher).toContain('MATCH (l:Link {nodeId: $nodeId, projectId: $projectId})');
+      expect(params).toEqual({ nodeId: 'n1', projectId: 'p1' });
+    });
+  });
+
+
   describe('deleteLink', () => {
 
     it('reads link from Memgraph, deletes via Cypher, audits', async () => {
       const graph = makeGraph((cypher: string) => {
 
-        if ((cypher as string).includes('MATCH (l:Link {id: $id})')) {
+        if ((cypher as string).includes('MATCH (l:Link {id: $id, projectId: $projectId})')) {
           return Promise.resolve([{
             id: 'l1', projectId: 'p1', nodeId: 'n1', entityType: 'task', entityId: 't1', linkType: 'mentions',
           }]);
@@ -349,7 +381,7 @@ describe('GraphService (Memgraph single source of truth)', () => {
       });
       const svc = makeService(graph);
 
-      await svc.deleteLink('l1', MOCK_USER);
+      await svc.deleteLink('l1', 'p1', MOCK_USER);
 
       const deleteCall = graph.run.mock.calls.find((c) => (c[0] as string).includes('DETACH DELETE l'));
       expect(deleteCall).toBeDefined();
@@ -364,7 +396,7 @@ describe('GraphService (Memgraph single source of truth)', () => {
       const graph = makeGraph(() => Promise.resolve([]));
       const svc = makeService(graph);
 
-      await expect(svc.deleteLink('missing', MOCK_USER)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(svc.deleteLink('missing', 'p1', MOCK_USER)).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 
@@ -391,6 +423,47 @@ describe('GraphService (Memgraph single source of truth)', () => {
       expect(audit.recordForUser).toHaveBeenCalledWith(
         MOCK_USER, 'annotation.created', 'architecture_annotation', ann.id, 'p1', expect.any(Object),
       );
+    });
+  });
+
+
+  describe('project of the element', () => {
+
+    // Stands in for an element 'x1' of project 'p1': a read is answered only when its first
+    // MATCH filters by project and the project is the right one.
+    function runForP1(cypher: string, params: { projectId?: string }, opts: { mode: string }) {
+
+      const filtered = cypher.split('\n')[0].includes('projectId: $projectId') && params.projectId === 'p1';
+
+      return Promise.resolve(opts.mode === 'write' || filtered
+        ? [{ id: 'x1', projectId: 'p1', isManual: true, links: [], annotations: [] }]
+        : []);
+    }
+
+
+    it.each<[string, (svc: GraphService, projectId: string) => Promise<unknown>]>([
+      ['getNode', (svc, projectId) => svc.getNode('x1', projectId)],
+      ['updateNode', (svc, projectId) => svc.updateNode('x1', projectId, { name: 'new' }, MOCK_USER)],
+      ['deleteNode', (svc, projectId) => svc.deleteNode('x1', projectId, MOCK_USER)],
+      ['listLinks', (svc, projectId) => svc.listLinks('x1', projectId)],
+      ['createLink', (svc, projectId) => svc.createLink('x1', projectId, {
+        entityType: 'task', entityId: 't1', linkType: 'implements',
+      }, MOCK_USER)],
+      ['createAnnotation', (svc, projectId) => svc.createAnnotation('x1', projectId, { content: 'note' }, MOCK_USER)],
+      ['getImpact', (svc, projectId) => svc.getImpact('x1', projectId)],
+      ['deleteEdge', (svc, projectId) => svc.deleteEdge('x1', projectId, MOCK_USER)],
+      ['deleteLink', (svc, projectId) => svc.deleteLink('x1', projectId, MOCK_USER)],
+    ])('%s returns 404 when the element is not in the project', async (_name, call) => {
+      const graph = makeGraph(runForP1 as never);
+      const svc = makeService(graph);
+
+      await expect(call(svc, 'p2')).rejects.toBeInstanceOf(NotFoundException);
+
+      expect(graph.run.mock.calls.filter((c) => c[2].mode === 'write')).toEqual([]);
+      expect(audit.recordForUser).not.toHaveBeenCalled();
+
+      // Same call on the right project: fails if the query has no project filter.
+      await expect(call(svc, 'p1')).resolves.toBeDefined();
     });
   });
 
@@ -452,6 +525,10 @@ describe('GraphService (Memgraph single source of truth)', () => {
       expect(result.direct.map((n) => n.id)).toEqual(['mid']);
       expect(result.indirect.map((n) => n.id).sort()).toEqual(['leaf1', 'leaf2']);
       expect(result.remote.map((n) => n.id)).toEqual(['remote']);
+
+      const impactCall = graph.run.mock.calls.find((c) => (c[0] as string).includes('DEPENDS_ON'));
+      expect(impactCall![0]).toContain('MATCH (target {id: $nodeId, projectId: $projectId})');
+      expect(impactCall![1]).toEqual({ nodeId: triggerId, projectId: 'p1' });
     });
   });
 

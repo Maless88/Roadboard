@@ -59,9 +59,9 @@ export class CodeflowService {
   }
 
 
-  async getRepository(id: string) {
+  async getRepository(id: string, projectId: string) {
 
-    const repo = await this.prisma.codeRepository.findUnique({ where: { id } });
+    const repo = await this.prisma.codeRepository.findFirst({ where: { id, projectId } });
 
     if (!repo) {
       throw new NotFoundException(`CodeRepository ${id} not found`);
@@ -71,9 +71,9 @@ export class CodeflowService {
   }
 
 
-  async updateRepository(id: string, dto: UpdateRepositoryDto) {
+  async updateRepository(id: string, projectId: string, dto: UpdateRepositoryDto) {
 
-    await this.getRepository(id);
+    await this.getRepository(id, projectId);
 
     return this.prisma.codeRepository.update({
       where: { id },
@@ -88,9 +88,9 @@ export class CodeflowService {
   }
 
 
-  async deleteRepository(id: string) {
+  async deleteRepository(id: string, projectId: string) {
 
-    const repo = await this.getRepository(id);
+    const repo = await this.getRepository(id, projectId);
 
     if (this.useOutbox) {
       return this.prisma.$transaction(async (tx) => {
@@ -112,7 +112,9 @@ export class CodeflowService {
   }
 
 
-  async listSnapshots(repositoryId: string) {
+  async listSnapshots(repositoryId: string, projectId: string) {
+
+    await this.getRepository(repositoryId, projectId);
 
     return this.prisma.architectureSnapshot.findMany({
       where: { repositoryId },
