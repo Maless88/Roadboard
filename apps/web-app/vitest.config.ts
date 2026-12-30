@@ -3,6 +3,7 @@ import path from 'path';
 
 
 export default defineConfig({
+  esbuild: { jsx: 'automatic' },
   test: {
     globals: true,
     include: ['src/**/*.spec.ts'],

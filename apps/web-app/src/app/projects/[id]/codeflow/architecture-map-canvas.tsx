@@ -833,6 +833,7 @@ export function ArchitectureMapCanvas({ projectId, nodes: archNodes, edges: arch
         projectId={projectId}
         nodeId={selectedNodeId}
         onClose={() => { setSelectedNodeId(null); setShowGroupPanel(false); }}
+        onSelectNode={setSelectedNodeId}
       />
     </div>
   );
