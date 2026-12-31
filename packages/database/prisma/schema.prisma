@@ -49,6 +49,8 @@ model User {
 
   chatbotConfig ChatbotConfig?
 
+  githubCredential GithubCredential?
+
   @@map("users")
 }
 
@@ -413,6 +415,22 @@ model ChatbotConfig {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("chatbot_configs")
+}
+
+// Per-user read-only GitHub token (fine-grained PAT), encrypted at rest with crypto.util.
+model GithubCredential {
+  id             String   @id @default(cuid())
+  userId         String   @unique @map("user_id")
+  tokenEncrypted String   @map("token_encrypted")
+  githubLogin    String   @map("github_login")
+  validatedAt    DateTime @map("validated_at")
+  version        String   @map("version")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("github_credentials")
 }
 
 // ── life-OS: Agent definitions ───────────────────────

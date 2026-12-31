@@ -2,9 +2,10 @@
 
 import Link from 'next/link';
 import { useState, useActionState, useEffect, useRef } from 'react';
-import type { SessionInfo, McpTokenInfo, User, Project, Team, TeamMembership, ChatbotConfigView } from '@/lib/api';
+import type { SessionInfo, McpTokenInfo, User, Project, Team, TeamMembership, ChatbotConfigView, GithubCredentialView } from '@/lib/api';
 import { ArchivedProjectsTab } from './archived-projects-tab';
 import { AiAssistantTab } from './ai-assistant-tab';
+import { GithubTab } from './github-tab';
 import { useDict } from '@/lib/i18n/locale-context';
 import { useTheme } from '@/lib/theme-context';
 import { useToast } from '@/lib/toast-context';
@@ -40,10 +41,11 @@ interface Props {
   isAdmin: boolean;
   isTeamLeader: boolean;
   chatbotConfig: ChatbotConfigView | null;
+  githubCredential: GithubCredentialView | null;
 }
 
 
-type TabKey = 'security' | 'tokens' | 'teams' | 'users' | 'appearance' | 'archived' | 'aiAssistant';
+type TabKey = 'security' | 'tokens' | 'teams' | 'users' | 'appearance' | 'archived' | 'aiAssistant' | 'github';
 
 
 function AppearanceTab() {
@@ -740,6 +742,7 @@ export function SettingsTabs({
   isAdmin,
   isTeamLeader,
   chatbotConfig,
+  githubCredential,
 }: Props) {
 
   const dict = useDict();
@@ -754,6 +757,7 @@ export function SettingsTabs({
     { key: 'tokens', label: dict.settings.tabs.tokens },
     { key: 'teams', label: dict.settings.tabs.teams },
     { key: 'aiAssistant', label: dict.settingsAiAssistant.tabLabel },
+    { key: 'github', label: dict.settingsGithub.tabLabel },
     ...(canManageUsers ? [{ key: 'users' as TabKey, label: dict.settings.tabs.users }] : []),
     ...(hasArchived ? [{ key: 'archived' as TabKey, label: dict.settings.tabs.archived }] : []),
   ];
@@ -789,6 +793,7 @@ export function SettingsTabs({
         <ArchivedProjectsTab projects={archivedProjects} />
       )}
       {active === 'aiAssistant' && <AiAssistantTab initialConfig={chatbotConfig} />}
+      {active === 'github' && <GithubTab credential={githubCredential} />}
     </div>
   );
 }

@@ -20,6 +20,7 @@ import { AgentsModule } from "./modules/agents/agents.module";
 import { SchedulingModule } from "./modules/scheduling/scheduling.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
 import { ToolApprovalsModule } from "./modules/tool-approvals/tool-approvals.module";
+import { GithubModule } from "./modules/github/github.module";
 
 
 @Module({
@@ -44,6 +45,7 @@ import { ToolApprovalsModule } from "./modules/tool-approvals/tool-approvals.mod
     SchedulingModule,
     NotificationsModule,
     ToolApprovalsModule,
+    GithubModule,
   ],
 })
 export class AppModule {}

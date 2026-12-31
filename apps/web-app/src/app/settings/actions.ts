@@ -26,7 +26,11 @@ import {
   testChatbotConfig,
   type ChatbotProvider,
   type ChatbotConfigView,
+  saveGithubCredential,
+  deleteGithubCredential,
 } from '@/lib/api';
+import { getDict } from '@/lib/i18n';
+import { githubSaveErrorMessage } from '@/lib/github-credential-messages';
 
 
 export async function changePasswordAction(
@@ -518,4 +522,55 @@ export async function testChatbotConfigAction(): Promise<{ ok: boolean; error?: 
 
     return { ok: false, error: err instanceof Error ? err.message : 'Errore' };
   }
+}
+
+
+export interface GithubCredentialActionState {
+  ok?: boolean;
+  error?: string;
+}
+
+
+/** Returns only `{ ok }` or a fixed message: never the token, never a server message. */
+export async function saveGithubCredentialAction(
+  _prev: GithubCredentialActionState,
+  formData: FormData,
+): Promise<GithubCredentialActionState> {
+
+  const dict = await getDict();
+  const token = await getToken();
+
+  if (!token) return { error: dict.settingsGithub.errorUnauthenticated };
+
+  const raw = formData.get('token');
+  const githubToken = typeof raw === 'string' ? raw.trim() : '';
+
+  if (!githubToken) return { error: dict.settingsGithub.errorMissing };
+
+  const res = await saveGithubCredential(token, githubToken);
+
+  if (!res.ok) return { error: githubSaveErrorMessage(dict, res.status) };
+
+  revalidatePath('/settings');
+  return { ok: true };
+}
+
+
+export async function deleteGithubCredentialAction(): Promise<GithubCredentialActionState> {
+
+  const dict = await getDict();
+  const token = await getToken();
+
+  if (!token) return { error: dict.settingsGithub.errorUnauthenticated };
+
+  try {
+
+    await deleteGithubCredential(token);
+  } catch {
+
+    return { error: dict.settingsGithub.removeFailed };
+  }
+
+  revalidatePath('/settings');
+  return { ok: true };
 }
