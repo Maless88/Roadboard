@@ -123,5 +123,5 @@
 
 - [x] enh-claude-md-slim-operating-model — CLAUDE.md snello, protocollo operativo in docs/ai-workflow/operating-model.md
 - [x] enh-task-context-compact — prepare_task_context compatto (project/sibling/memorie deduplicate)
-- [ ] feat-index-done-prompt-lessons — Lezioni dai prompt conclusi indicizzate come memory_entries
+- [x] feat-index-done-prompt-lessons — Lezioni dai prompt conclusi indicizzate come memory_entries
 - [ ] feat-memory-entries-hybrid-search — Ricerca ibrida FTS + pgvector su memory_entries e in prepare_task_context

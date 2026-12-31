@@ -67,7 +67,7 @@ Writes and maintains:
 - `docs/*.md` — feature specs, architecture notes, ADRs (when present).
 - Worker prompt files in `tasks/todo/` (see §Cowork).
 
-May read source code (via Serena) to verify state, check symbol locations, or confirm a claim before writing a spec or prompt.
+May read source code (via Serena) to verify state, check symbol locations, or confirm a claim before writing a spec or prompt. Before drafting a new prompt, run `search_memory` for similar past lessons.
 
 The Architect–Analyst review loop (before any Worker spawn):
 
@@ -191,7 +191,7 @@ The Analyst appends one section per round; never overwrites prior rounds.
 `run/`→`done/` is a gated transition, not a Worker self-move. Two steps stand between a finished implementation and `done/`, both performed manually by the Architect — the CLI automation that used to run these (`scripts/agent-workflow.ts`) was retired; a redesign is pending:
 
 1. **Verify the result** — read the actual diff (`git diff HEAD`) against the prompt's `## Scope` and `## Acceptance criteria`. Do not trust the Worker's self-report; re-run build and tests yourself. Record the verdict in the prompt: `output_status` → `approved` / `changes-requested`, `output_round` incremented, and a round appended to `## Output review log` (append-only, same shape as `## Review log`). Default to `changes-requested` when uncertain; after 3 rounds without approval, set `output_status: blocked-review` and escalate to the developer.
-2. **Promote** — move `run/`→`done/` only when, in order: (a) `output_status: approved`; (b) a re-executed build AND tests both exit 0 — the outcome is recorded in the `verification` block; (c) evidence is satisfied — if the prompt sets `requires_evidence: true` or carries a UI label (`label: ui` / `labels: [… ui …]`), `verification.evidence` must be a non-empty path to an existing file, and any non-empty `evidence` must point to a file that exists. `PLAN.md` flips and RoadBoard updates stay manual, as before.
+2. **Promote** — move `run/`→`done/` only when, in order: (a) `output_status: approved`; (b) a re-executed build AND tests both exit 0 — the outcome is recorded in the `verification` block; (c) evidence is satisfied — if the prompt sets `requires_evidence: true` or carries a UI label (`label: ui` / `labels: [… ui …]`), `verification.evidence` must be a non-empty path to an existing file, and any non-empty `evidence` must point to a file that exists. `PLAN.md` flips and RoadBoard updates stay manual, as before. After moving to `done/`, run `tsx scripts/index-done-prompts.ts --file tasks/done/<file> --project <id> --apply` so the prompt's lessons are indexed as memory entries.
 
 ```markdown
 ## Output review log
