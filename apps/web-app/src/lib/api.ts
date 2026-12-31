@@ -1450,6 +1450,65 @@ export async function testChatbotConfig(
 }
 
 
+export type GithubCredentialView =
+  | { configured: false }
+  | { configured: true; githubLogin: string; validatedAt: string };
+
+
+export async function getGithubCredential(token: string): Promise<GithubCredentialView> {
+
+  const res = await fetch(`${CORE_API}/github/credential`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+
+  if (!res.ok) throw new Error(`Failed to fetch GitHub credential: ${res.status}`);
+
+  return res.json() as Promise<GithubCredentialView>;
+}
+
+
+/**
+ * Never throws a server message: the caller maps the HTTP status to its own text, so neither the
+ * token nor an upstream message can reach the UI. `status: 0` means the API could not be reached.
+ */
+export async function saveGithubCredential(
+  token: string,
+  githubToken: string,
+): Promise<{ ok: true } | { ok: false; status: number }> {
+
+  try {
+
+    const res = await fetch(`${CORE_API}/github/credential`, {
+      method: 'PUT',
+      headers: authHeaders(token),
+      body: JSON.stringify({ token: githubToken }),
+      cache: 'no-store',
+      // Never follow a redirect: a 307/308 would forward the token in the body to another URL.
+      redirect: 'manual',
+    });
+
+    if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) {
+      return { ok: false, status: res.status || 300 };
+    }
+
+    return res.ok ? { ok: true } : { ok: false, status: res.status };
+  } catch {
+
+    return { ok: false, status: 0 };
+  }
+}
+
+
+export async function deleteGithubCredential(token: string): Promise<void> {
+
+  const res = await fetch(`${CORE_API}/github/credential`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  });
+
+  if (!res.ok) throw new Error(`Failed to delete GitHub credential: ${res.status}`);
+}
+
+
 export async function assignNodeToDomainGroup(
   token: string,
   projectId: string,
@@ -1612,4 +1671,76 @@ export async function listMyActiveTeams(token: string): Promise<Team[]> {
   if (!session) throw new Error('Invalid session');
 
   return pickActiveTeams(await listMyMemberships(token, session.userId));
+}
+
+
+export interface TaskGithubLink {
+  id: string;
+  taskId: string;
+  repositoryId: string;
+  repositoryName: string;
+  owner: string | null;
+  repo: string | null;
+  kind: 'issue' | 'pull_request';
+  number: number;
+  url: string | null;
+  createdAt: string;
+}
+
+
+export async function listTaskLinks(token: string, projectId: string): Promise<TaskGithubLink[]> {
+
+  const res = await fetch(`${CORE_API}/projects/${encodeURIComponent(projectId)}/task-links`, {
+    headers: authHeaders(token),
+    cache: 'no-store',
+  });
+
+  if (!res.ok) throw new Error(`Failed to list task links: ${res.status}`);
+
+  return res.json() as Promise<TaskGithubLink[]>;
+}
+
+
+/** Never throws a server message: the caller maps the HTTP status to its own text (`status: 0` = unreachable). */
+export async function createTaskLink(
+  token: string,
+  projectId: string,
+  taskId: string,
+  data: { repositoryId: string; kind: 'issue' | 'pull_request'; number: number },
+): Promise<{ ok: true } | { ok: false; status: number }> {
+
+  try {
+
+    const res = await fetch(
+      `${CORE_API}/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/links`,
+      { method: 'POST', headers: authHeaders(token), body: JSON.stringify(data), cache: 'no-store' },
+    );
+
+    return res.ok ? { ok: true } : { ok: false, status: res.status };
+  } catch {
+
+    return { ok: false, status: 0 };
+  }
+}
+
+
+export async function deleteTaskLink(
+  token: string,
+  projectId: string,
+  taskId: string,
+  linkId: string,
+): Promise<{ ok: true } | { ok: false; status: number }> {
+
+  try {
+
+    const res = await fetch(
+      `${CORE_API}/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/links/${encodeURIComponent(linkId)}`,
+      { method: 'DELETE', headers: authHeaders(token), cache: 'no-store' },
+    );
+
+    return res.ok ? { ok: true } : { ok: false, status: res.status };
+  } catch {
+
+    return { ok: false, status: 0 };
+  }
 }

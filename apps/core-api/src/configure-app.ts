@@ -15,6 +15,27 @@ const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
 export const PORTABLE_BODY_LIMIT = 6 * 1024 * 1024;
 
 
+interface NoStoreHookHost {
+  addHook(
+    name: "onSend",
+    hook: (
+      request: { url: string; routeOptions?: { url?: string } },
+      reply: { header(name: string, value: string): unknown },
+      payload: unknown,
+    ) => Promise<unknown>,
+  ): void;
+}
+
+
+/** True for `/github` and everything under `/github/` (query string ignored). */
+export function isGithubPath(url: string): boolean {
+
+  const path = url.split("?")[0];
+
+  return path === "/github" || path.startsWith("/github/");
+}
+
+
 interface ContentTypeParserHost {
   addContentTypeParser(
     contentType: string,
@@ -46,6 +67,18 @@ export async function configureApp(app: NestFastifyApplication): Promise<void> {
     { parseAs: "buffer", bodyLimit: PORTABLE_BODY_LIMIT },
     (_req, body, done) => done(null, body),
   );
+
+  // GitHub credential responses must never be cached, including the ones produced before Nest's
+  // interceptors run (guard 401, NUL-guard 400): `onSend` sees every response. The matched route
+  // pattern catches percent-encoded paths (`/%67ithub/...`); the raw URL still covers 404s.
+  (fastify as unknown as NoStoreHookHost).addHook("onSend", async (request, reply, payload) => {
+
+    if (isGithubPath(request.routeOptions?.url ?? "") || isGithubPath(request.url)) {
+      reply.header("Cache-Control", "private, no-store");
+    }
+
+    return payload;
+  });
 
   registerNulGuard(app);
 

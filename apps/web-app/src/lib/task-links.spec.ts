@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+
+import { enDict } from './i18n/en';
+import { itDict } from './i18n/it';
+import { linkRepositoryOptions, parseGithubRepoUrl, taskLinkErrorMessage } from './task-links';
+
+
+describe('parseGithubRepoUrl', () => {
+
+  it('accepts github.com URLs and drops .git', () => {
+    expect(parseGithubRepoUrl('https://github.com/acme/widgets.git')).toEqual({ owner: 'acme', repo: 'widgets' });
+    expect(parseGithubRepoUrl('https://github.com/acme/widgets/')).toEqual({ owner: 'acme', repo: 'widgets' });
+  });
+
+  it.each([
+    'http://github.com/a/b', 'https://gitlab.com/a/b', 'https://github.com/a/..', 'https://github.com/a/b?x',
+    'https://u@github.com/a/b', 'https://github.com:443/a/b', 'https://github.com/a/.git', '',
+  ])('rejects %s', (url) => {
+    expect(parseGithubRepoUrl(url)).toBeNull();
+    expect(parseGithubRepoUrl(null)).toBeNull();
+  });
+});
+
+
+describe('linkRepositoryOptions', () => {
+
+  it('keeps only repositories whose URL parses', () => {
+    expect(linkRepositoryOptions([
+      { id: '1', repoUrl: 'https://github.com/acme/a' },
+      { id: '2', repoUrl: 'https://gitlab.com/acme/b' },
+      { id: '3', repoUrl: null },
+    ])).toEqual([{ id: '1', label: 'acme/a' }]);
+  });
+});
+
+
+describe('taskLinkErrorMessage', () => {
+
+  it('shows the 403 text in en and it', () => {
+    expect(taskLinkErrorMessage(enDict, 403)).toBe('You do not have write access to this project.');
+    expect(taskLinkErrorMessage(itDict, 403)).toBe(itDict.taskLinks.errorForbidden);
+  });
+
+  it.each([0, 400, 401, 403, 404, 409, 500])('status %s has a distinct non-empty text per locale', (status) => {
+    expect(taskLinkErrorMessage(enDict, status)).not.toBe('');
+    expect(taskLinkErrorMessage(itDict, status)).not.toBe(taskLinkErrorMessage(enDict, status));
+  });
+});

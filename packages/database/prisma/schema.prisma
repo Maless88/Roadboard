@@ -49,6 +49,9 @@ model User {
 
   chatbotConfig ChatbotConfig?
 
+  githubCredential GithubCredential?
+  taskExternalLinks TaskExternalLink[]
+
   @@map("users")
 }
 
@@ -150,6 +153,7 @@ model Project {
   codeRepositories  CodeRepository[]
   domainGroups      DomainGroup[]
   userArchives      ProjectUserArchive[]
+  taskExternalLinks TaskExternalLink[]
 
   @@map("projects")
 }
@@ -213,6 +217,7 @@ model Task {
   phase     Phase   @relation(fields: [phaseId], references: [id], onDelete: Restrict)
   createdBy User?   @relation("TaskCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
   updatedBy User?   @relation("TaskLastEditor", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  externalLinks TaskExternalLink[]
 
   @@map("tasks")
 }
@@ -338,6 +343,7 @@ model CodeRepository {
 
   project   Project                @relation(fields: [projectId], references: [id], onDelete: Cascade)
   snapshots ArchitectureSnapshot[]
+  taskExternalLinks TaskExternalLink[]
 
   @@map("code_repositories")
 }
@@ -413,6 +419,44 @@ model ChatbotConfig {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("chatbot_configs")
+}
+
+// Per-user read-only GitHub token (fine-grained PAT), encrypted at rest with crypto.util.
+model GithubCredential {
+  id             String   @id @default(cuid())
+  userId         String   @unique @map("user_id")
+  tokenEncrypted String   @map("token_encrypted")
+  githubLogin    String   @map("github_login")
+  validatedAt    DateTime @map("validated_at")
+  version        String   @map("version")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("github_credentials")
+}
+
+// Link of a task to a GitHub issue or pull request of an attached repository. The URL is derived
+// from the repository URL + number + kind, never stored.
+model TaskExternalLink {
+  id              String   @id @default(cuid())
+  taskId          String   @map("task_id")
+  projectId       String   @map("project_id")
+  repositoryId    String   @map("repository_id")
+  kind            String   @map("kind")
+  number          Int      @map("number")
+  createdByUserId String?  @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  task       Task           @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  project    Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  repository CodeRepository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  createdBy  User?          @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([taskId, repositoryId, kind, number])
+  @@index([projectId])
+  @@map("task_external_links")
 }
 
 // ── life-OS: Agent definitions ───────────────────────
