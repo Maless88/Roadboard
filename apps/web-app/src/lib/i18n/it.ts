@@ -214,7 +214,7 @@ export const itDict = {
       impactIntro: 'Chi dipende da questo nodo',
       impactDirect: 'Diretti · 1 passo',
       impactIndirect: 'Indiretti · 2 passi',
-      impactRemote: 'Remoti · 3+ passi',
+      impactRemote: 'Remoti · 3–10 passi',
       noImpact: 'Nessun nodo dipende da questo.',
       impactError: 'Impossibile caricare l\'impatto',
     },

@@ -109,6 +109,11 @@ describe('ImpactView', () => {
     expect(onSelectNode).toHaveBeenCalledExactlyOnceWith('id-module');
   });
 
+  it.each([enDict, itDict])('states the hop range in the remote label', (dict) => {
+
+    expect(dict.codeflow.drawer.impactRemote).toContain('3–10');
+  });
+
   it('has the same drawer keys in en and it', () => {
 
     expect(Object.keys(enDict.codeflow.drawer).sort()).toEqual(Object.keys(itDict.codeflow.drawer).sort());

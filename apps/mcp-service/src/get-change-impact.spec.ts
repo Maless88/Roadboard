@@ -120,3 +120,49 @@ describe('CoreApiClient.getChangeImpact', () => {
       .rejects.toThrow(new Error(message));
   });
 });
+
+
+describe('get_change_impact with CoreApiClient', () => {
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('returns the same error for any node that core-api does not find', async () => {
+
+    const texts: string[] = [];
+
+    for (const nodeId of ['node-alpha-7f3a', 'node-beta-9c1e']) {
+      const body = { statusCode: 404, message: `ArchitectureNode ${nodeId} not found` };
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+        ok: false,
+        status: 404,
+        json: async () => body,
+        text: async () => JSON.stringify(body),
+      }));
+
+      const result = await call(new CoreApiClient('tok'), { nodeId });
+      const text = result.content[0].text;
+
+      expect(result.isError).toBe(true);
+      expect(text).not.toContain(body.message);
+      expect(text).not.toContain(nodeId);
+      texts.push(text);
+    }
+
+    expect(texts[0]).toBe(texts[1]);
+  });
+
+  it('returns three empty lists for a node nobody depends on', async () => {
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ triggerNode: { id: 'n0' }, direct: [], indirect: [], remote: [] }),
+    }));
+
+    const result = await call(new CoreApiClient('tok'), {});
+
+    expect(result.isError).toBeUndefined();
+    expect(JSON.parse(result.content[0].text)).toStrictEqual({ direct: [], indirect: [], remote: [] });
+  });
+});

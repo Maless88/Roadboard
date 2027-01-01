@@ -98,7 +98,7 @@ Impact is a **reverse traversal** of the dependency graph:
 
 1. Given source node `S`, find all nodes `N` with a path from `N` to `S` in the dependency graph.
 2. Compute distance (hop count) for each `N` — determines impact confidence.
-3. Classify: direct (1 hop), indirect (2–3 hops), remote (>3 hops).
+3. Classify: direct (1 hop), indirect (2 hops), remote (3–10 hops).
 
 **MVP**: static analysis on `depends_on` edges (from package.json) only.
 **Phase 2**: adds `imports` edges from TypeScript analysis.
@@ -608,8 +608,10 @@ New `codeflow` tab added as the **seventh tab** in `/projects/[id]` (after `audi
 │  ● auth-access       [0 open tasks]                             │
 │  ● worker-jobs       [1 open task]                              │
 │                                                                 │
-│  INDIRECT (2–3 hops)                                            │
+│  INDIRECT (2 hops)                                              │
 │  ● mcp-service       via core-api                               │
+│                                                                 │
+│  REMOTE (3–10 hops)                                             │
 │  ● web-app           via api-contracts → core-api               │
 │                                                                 │
 │  LINKED ENTITIES (across all impacted nodes)                    │

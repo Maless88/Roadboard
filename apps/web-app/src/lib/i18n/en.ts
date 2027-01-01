@@ -216,7 +216,7 @@ export const enDict: Dictionary = {
       impactIntro: 'What depends on this node',
       impactDirect: 'Direct · 1 hop',
       impactIndirect: 'Indirect · 2 hops',
-      impactRemote: 'Remote · 3+ hops',
+      impactRemote: 'Remote · 3–10 hops',
       noImpact: 'No nodes depend on this one.',
       impactError: 'Failed to load impact',
     },

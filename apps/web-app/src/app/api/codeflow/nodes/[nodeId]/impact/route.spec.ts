@@ -42,9 +42,12 @@ describe('GET /api/codeflow/nodes/[nodeId]/impact', () => {
     expect(getArchitectureNodeImpact).toHaveBeenCalledWith('token', 'p1', 'n1');
   });
 
-  it('returns 500 with an error body when core-api fails', async () => {
+  it.each([
+    'Failed to fetch node impact: 502',
+    'Failed to fetch node impact: 404 ArchitectureNode n1 not found',
+  ])('returns 500 with a fixed error body when core-api fails with "%s"', async (message) => {
 
-    vi.mocked(getArchitectureNodeImpact).mockRejectedValue(new Error('Failed to fetch node impact: 502'));
+    vi.mocked(getArchitectureNodeImpact).mockRejectedValue(new Error(message));
 
     const res = await get();
 

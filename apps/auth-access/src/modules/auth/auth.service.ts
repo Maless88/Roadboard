@@ -1,11 +1,10 @@
 import { ConflictException, Inject, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
-import { PrismaClient } from '@roadboard/database';
+import { createPersonalTeam, PrismaClient } from '@roadboard/database';
 import { hashPassword, verifyPassword, generateToken, hashToken } from '@roadboard/auth';
 import { applyDemoSeed } from '@roadboard/demo-seed';
 import { GraphDbClient } from '@roadboard/graph-db';
 import { LoginDto } from './login.dto';
 import { RegisterDto } from './register.dto';
-import { ensurePersonalTeam } from '../users/users.service';
 
 
 const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -83,9 +82,17 @@ export class AuthService {
         },
       });
 
-      const team = await ensurePersonalTeam(tx, { id: created.id, username: created.username, displayName: created.displayName });
+      const team = await createPersonalTeam(tx, { id: created.id, username: created.username, displayName: created.displayName });
 
       return { user: created, teamId: team.id };
+    }).catch((error: unknown) => {
+
+      // A simultaneous request can take the username or email after the lookup above.
+      if ((error as { code?: unknown } | null)?.code === 'P2002') {
+        throw new ConflictException('Username or email already in use');
+      }
+
+      throw error;
     });
 
     if (seedDemoProject) {
