@@ -57,6 +57,7 @@ apps/core-api/
       codeflow/        # graph, repositories, domain-groups controllers
       dashboards/
       decisions/
+      github/          # github-credential.controller (personal token), task-links/ (task <-> issue/PR)
       health/
       memory/
       notifications/
@@ -214,7 +215,7 @@ Example:
 ## API Design Recommendation
 Expose REST endpoints grouped by domain.
 
-Real controllers today expose flat, top-level routes rather than nested `/projects/:id/...` paths (project scoping happens via query/body, not the URL), except for `dashboards` and `codeflow`:
+Real controllers today expose flat, top-level routes rather than nested `/projects/:id/...` paths (project scoping happens via query/body, not the URL). The main exceptions, not all of them, are `dashboards`, `codeflow`, the project repositories and the GitHub task links (the project archive, thumbnail and export routes are nested too):
 - `/projects`
 - `/phases`
 - `/tasks`
@@ -222,6 +223,11 @@ Real controllers today expose flat, top-level routes rather than nested `/projec
 - `/decisions`
 - `/projects/:projectId/dashboard` (+ `/projects/:projectId/dashboard/tasks-summary`)
 - `/projects/:projectId/codeflow/graph`, `/projects/:projectId/codeflow/repositories`, `/projects/:projectId/domain-groups`
+- `/projects/:projectId/repositories`
+- `/github/credential` (GET, PUT, DELETE; web session only, no project grant)
+- `GET /projects/:projectId/task-links` (`project.read`)
+- `POST /projects/:projectId/tasks/:taskId/links` (`project.write`)
+- `DELETE /projects/:projectId/tasks/:taskId/links/:linkId` (`project.write`)
 
 ## Write vs Read Separation
 Inside the core API, strongly separate:

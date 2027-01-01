@@ -9,10 +9,12 @@ import {
   archiveProjectForMe, unarchiveProjectForMe,
   listProjectRepositories, createProjectRepository, deleteProjectRepository,
   updateProject, uploadProjectThumbnail,
+  createTaskLink, deleteTaskLink,
   type RepositoryProvider,
 } from '@/lib/api';
 import { setToken, clearToken, getToken } from '@/lib/auth';
-import { LOCALE_COOKIE, SUPPORTED_LOCALES, type Locale } from '@/lib/i18n';
+import { LOCALE_COOKIE, SUPPORTED_LOCALES, getDict, type Locale } from '@/lib/i18n';
+import { taskLinkErrorMessage } from '@/lib/task-links';
 
 
 function safePostLoginRedirect(inviteToken: string | null | undefined): string {
@@ -434,4 +436,44 @@ export async function removeProjectRepositoryAction(
   } catch (e) {
     return { error: (e as Error).message };
   }
+}
+
+
+export async function createTaskLinkAction(
+  projectId: string,
+  taskId: string,
+  data: { repositoryId: string; kind: 'issue' | 'pull_request'; number: number },
+): Promise<{ error?: string }> {
+
+  const dict = await getDict();
+  const token = await getToken();
+
+  if (!token) return { error: taskLinkErrorMessage(dict, 401) };
+
+  const res = await createTaskLink(token, projectId, taskId, data);
+
+  // 404 and 409: somebody else changed the links, so the shown list is old.
+  if (res.ok || res.status === 404 || res.status === 409) revalidatePath(`/projects/${projectId}`);
+
+  return res.ok ? {} : { error: taskLinkErrorMessage(dict, res.status) };
+}
+
+
+export async function deleteTaskLinkAction(
+  projectId: string,
+  taskId: string,
+  linkId: string,
+): Promise<{ error?: string }> {
+
+  const dict = await getDict();
+  const token = await getToken();
+
+  if (!token) return { error: taskLinkErrorMessage(dict, 401) };
+
+  const res = await deleteTaskLink(token, projectId, taskId, linkId);
+
+  // 404 and 409: somebody else changed the links, so the shown list is old.
+  if (res.ok || res.status === 404 || res.status === 409) revalidatePath(`/projects/${projectId}`);
+
+  return res.ok ? {} : { error: taskLinkErrorMessage(dict, res.status) };
 }

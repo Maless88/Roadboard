@@ -31,6 +31,7 @@ RoadBoard is designed to be the operational control plane for complex project wo
 - **AI assistant** — per-project chatbot config supporting Anthropic, OpenAI, and Ollama
 - **Provider-agnostic LLM runtime** — capability-based routing across OpenAI/Anthropic/Gemini/Ollama and openai-compatible endpoints, with role→model resolution, per-turn budgets, and graceful degradation (local-only or no-provider safe); see [docs/llm-runtime.md](docs/llm-runtime.md)
 - **Web dashboard** — swipeable project cards, skeleton loaders, task management, Atlas
+- **GitHub links** — link tasks to issues and pull requests of attached repositories, and store an encrypted personal GitHub token per user
 - **Async job layer** — background refresh, summary generation, thumbnail refresh, and cleanup via BullMQ
 - **Local sync bridge** — offline-first SQLite journal with sync engine to the central database
 

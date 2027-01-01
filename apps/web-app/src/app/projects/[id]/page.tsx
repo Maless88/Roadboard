@@ -18,6 +18,7 @@ import {
   getDashboardSnapshot,
   validateSession,
   listProjectRepositories,
+  listTaskLinks,
 } from '@/lib/api';
 import { computeEffectiveContributors } from './contributors-effective';
 import type { Dictionary } from '@/lib/i18n';
@@ -45,7 +46,8 @@ import { CodeflowSubNav } from './codeflow/sub-nav';
 import { ArchitectureMapView } from './codeflow/architecture-map-view';
 import { ChangeImpactView, DecisionGraphView } from './codeflow/placeholder-views';
 import { AgentContextView } from './codeflow/agent-context-view';
-import type { Task, Phase } from '@/lib/api';
+import { linkRepositoryOptions, type LinkRepositoryOption } from '@/lib/task-links';
+import type { Task, Phase, ProjectRepository, TaskGithubLink } from '@/lib/api';
 
 
 const STATUS_COLOR: Record<string, string> = {
@@ -165,7 +167,7 @@ export default async function ProjectDetailPage({ params, searchParams }: Props)
     getDashboardSnapshot(token, id).catch(() => null),
     listProjects(token).catch(() => []),
     getDict(),
-    listProjectRepositories(token, id).catch(() => []),
+    listProjectRepositories(token, id).catch(() => null),
   ]);
 
   if (!session) redirect('/login');
@@ -216,7 +218,7 @@ export default async function ProjectDetailPage({ params, searchParams }: Props)
                 <p className="text-xs text-gray-500 mb-2">{project.description}</p>
               )}
 
-              {repositories.length > 0 && (
+              {repositories && repositories.length > 0 && (
                 <div className="flex flex-wrap gap-2 mb-4">
                   {repositories.map((repo) => (
                     <a
@@ -295,8 +297,8 @@ export default async function ProjectDetailPage({ params, searchParams }: Props)
       <main className="mx-auto max-w-5xl px-8 py-6">
         <TabNav activeTab={tab} isOwner={isOwner} />
 
-        {tab === 'tasks' && <TasksTab token={token} projectId={id} dict={dict} />}
-        {tab === 'phases' && <PhasesTab token={token} projectId={id} dict={dict} />}
+        {tab === 'tasks' && <TasksTab token={token} projectId={id} repositories={repositories} dict={dict} />}
+        {tab === 'phases' && <PhasesTab token={token} projectId={id} repositories={repositories} dict={dict} />}
         {tab === 'decisions' && <DecisionsTab token={token} projectId={id} dict={dict} />}
         {tab === 'memory' && <MemoryTab token={token} projectId={id} q={q} dict={dict} />}
         {tab === 'codeflow' && <CodeflowTab token={token} projectId={id} activeView={cf} dict={dict} />}
@@ -333,17 +335,24 @@ export default async function ProjectDetailPage({ params, searchParams }: Props)
 }
 
 
-async function TasksTab({ token, projectId, dict }: { token: string; projectId: string; dict: Dictionary }) {
+async function TasksTab({ token, projectId, repositories, dict }: {
+  token: string;
+  projectId: string;
+  repositories: ProjectRepository[] | null;
+  dict: Dictionary;
+}) {
 
   // Cap SSR payload — full listing is rarely useful and pages with 100+
   // tasks were rendering 400+ KB of HTML per tab navigation. Show the
   // most recent 50; total count is shown in the header.
-  const [tasks, totalTasks, phases] = await Promise.all([
+  const [tasks, totalTasks, phases, links] = await Promise.all([
     listTasks(token, projectId, { take: 50 }),
     countTasks(token, projectId),
     listPhases(token, projectId),
+    listTaskLinks(token, projectId).catch(() => null),
   ]);
 
+  const repositoryOptions = repositories && linkRepositoryOptions(repositories);
   const phaseMap = new Map(phases.map((p) => [p.id, p]));
 
   const grouped = tasks.reduce<Record<string, Task[]>>((acc, task) => {
@@ -374,7 +383,7 @@ async function TasksTab({ token, projectId, dict }: { token: string; projectId: 
       {byPhase.map(({ phase, tasks: phaseTasks }) => (
         <div key={phase.id}>
           <p className="text-xs text-gray-500 uppercase tracking-wider mb-2">{phase.title}</p>
-          <TaskList tasks={phaseTasks} projectId={projectId} />
+          <TaskList tasks={phaseTasks} projectId={projectId} links={links} repositories={repositoryOptions} />
         </div>
       ))}
 
@@ -383,7 +392,7 @@ async function TasksTab({ token, projectId, dict }: { token: string; projectId: 
           {byPhase.length > 0 && (
             <p className="text-xs text-gray-500 uppercase tracking-wider mb-2">{dict.project.unassigned}</p>
           )}
-          <TaskList tasks={unassigned} projectId={projectId} />
+          <TaskList tasks={unassigned} projectId={projectId} links={links} repositories={repositoryOptions} />
         </div>
       )}
     </div>
@@ -391,14 +400,21 @@ async function TasksTab({ token, projectId, dict }: { token: string; projectId: 
 }
 
 
-async function PhasesTab({ token, projectId, dict }: { token: string; projectId: string; dict: Dictionary }) {
+async function PhasesTab({ token, projectId, repositories, dict }: {
+  token: string;
+  projectId: string;
+  repositories: ProjectRepository[] | null;
+  dict: Dictionary;
+}) {
 
-  const [phases, tasks, decisions] = await Promise.all([
+  const [phases, tasks, decisions, links] = await Promise.all([
     listPhases(token, projectId),
     listTasks(token, projectId),
     listDecisions(token, projectId),
+    listTaskLinks(token, projectId).catch(() => null),
   ]);
 
+  const repositoryOptions = repositories && linkRepositoryOptions(repositories);
   const tasksByPhase = tasks.reduce<Record<string, Task[]>>((acc, task) => {
     if (task.phaseId) {
       (acc[task.phaseId] ??= []).push(task);
@@ -424,6 +440,8 @@ async function PhasesTab({ token, projectId, dict }: { token: string; projectId:
           phase={phase}
           tasks={tasksByPhase[phase.id] ?? []}
           projectId={projectId}
+          links={links}
+          repositories={repositoryOptions}
         />
       ))}
     </div>
@@ -523,12 +541,24 @@ async function MemoryTab({ token, projectId, q, dict }: { token: string; project
 }
 
 
-function TaskList({ tasks, projectId }: { tasks: Task[]; projectId: string }) {
+function TaskList({ tasks, projectId, links, repositories }: {
+  tasks: Task[];
+  projectId: string;
+  links: TaskGithubLink[] | null;
+  repositories: LinkRepositoryOption[] | null;
+}) {
 
   return (
     <div className="rounded-xl overflow-hidden" style={{ border: '1px solid rgba(255,255,255,0.07)' }}>
       {tasks.map((task, i) => (
-        <TaskRow key={task.id} task={task} projectId={projectId} isLast={i === tasks.length - 1} />
+        <TaskRow
+          key={task.id}
+          task={task}
+          projectId={projectId}
+          links={links && links.filter((link) => link.taskId === task.id)}
+          repositories={repositories}
+          isLast={i === tasks.length - 1}
+        />
       ))}
     </div>
   );

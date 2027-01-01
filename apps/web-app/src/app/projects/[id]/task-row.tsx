@@ -5,8 +5,10 @@ import { useDict } from '@/lib/i18n/locale-context';
 import { TaskStatusSelect } from './task-status';
 import { TaskDeleteButton } from './task-delete-button';
 import { AttributionLine } from './attribution-line';
+import { TaskLinks } from './task-links';
 import { Markdown } from '@/components/markdown';
-import type { Task } from '@/lib/api';
+import type { Task, TaskGithubLink } from '@/lib/api';
+import type { LinkRepositoryOption } from '@/lib/task-links';
 
 
 const TASK_STATUS_COLOR: Record<string, string> = {
@@ -27,11 +29,13 @@ const TASK_PRIORITY_COLOR: Record<string, string> = {
 interface TaskRowProps {
   task: Task;
   projectId: string;
+  links: TaskGithubLink[] | null;
+  repositories: LinkRepositoryOption[] | null;
   isLast?: boolean;
 }
 
 
-export function TaskRow({ task, projectId, isLast }: TaskRowProps) {
+export function TaskRow({ task, projectId, links, repositories, isLast }: TaskRowProps) {
 
   const [open, setOpen] = useState(false);
   const dict = useDict();
@@ -103,6 +107,7 @@ export function TaskRow({ task, projectId, isLast }: TaskRowProps) {
               <p className="text-xs text-gray-400 mt-0.5 italic">{task.completionNotes}</p>
             </div>
           )}
+          <TaskLinks projectId={projectId} taskId={task.id} links={links} repositories={repositories} />
           <AttributionLine
             createdBy={task.createdBy}
             updatedBy={task.updatedBy}

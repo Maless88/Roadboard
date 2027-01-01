@@ -1,6 +1,6 @@
 # Roadboard 2.0 Entities
 
-> **Historical design document.** Early planning draft; the real schema (`packages/database/prisma/schema.prisma`) currently has 28 Prisma models. `Milestone` below is not a Prisma model — the real hierarchy is `Project` → `Phase` → `Task`.
+> **Historical design document.** Early planning draft; the real schema (`packages/database/prisma/schema.prisma`) currently has 31 Prisma models. `Milestone` below is not a Prisma model — the real hierarchy is `Project` → `Phase` → `Task`.
 
 ## Entity Model Overview
 Roadboard 2.0 should be built around a small set of first-class entities with explicit relations.
@@ -76,6 +76,23 @@ Key fields:
 - from_task_id
 - to_task_id
 - dependency_type
+
+### TaskExternalLink
+Represents a link from a task to a GitHub issue or pull request of a repository attached to the same project. The URL is derived from the repository URL, never stored.
+
+Key fields:
+- id
+- task_id
+- project_id
+- repository_id
+- kind (`issue` or `pull_request`)
+- number
+- created_by_user_id
+- created_at
+
+Constraints:
+- unique (`task_id`, `repository_id`, `kind`, `number`)
+- deleted with its task, project or repository; `created_by_user_id` becomes null when the user is deleted
 
 ## Memory and Knowledge Entities
 
@@ -158,6 +175,23 @@ Key fields:
 - email
 - status
 - created_at
+
+### GithubCredential
+Represents the personal GitHub token of a user. The token is stored encrypted and never returned by the API.
+
+Key fields:
+- id
+- user_id
+- token_encrypted
+- github_login
+- validated_at
+- version
+- created_at
+- updated_at
+
+Constraints:
+- unique `user_id` (one per user)
+- deleted with its user
 
 ### Team
 Represents a group of users.
@@ -291,10 +325,15 @@ Key fields:
 - Phase -> has many -> Milestone
 - Milestone -> has many -> Task
 - Task -> may depend on -> Task
+- Task -> has many -> TaskExternalLink
+- Project -> has many -> TaskExternalLink
+- CodeRepository -> has many -> TaskExternalLink
+- User -> may have created -> TaskExternalLink
 - Task -> may link to -> Decision
 - Task -> may link to -> MemoryEntry
 - SessionHandoff -> may produce -> MemoryEntry
 - Decision -> may be supported by -> MemoryEntry
+- User -> may have one -> GithubCredential
 - User -> belongs to -> Team
 - Team/User -> may receive -> ProjectGrant
 - MCPToken -> may open -> AgentSession

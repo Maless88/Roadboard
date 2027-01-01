@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { useDict } from '@/lib/i18n/locale-context';
 import { TaskRow } from './task-row';
 import { AttributionLine } from './attribution-line';
-import type { Phase, Task } from '@/lib/api';
+import type { Phase, Task, TaskGithubLink } from '@/lib/api';
+import type { LinkRepositoryOption } from '@/lib/task-links';
 
 
 const STATUS_COLOR: Record<string, string> = {
@@ -24,10 +25,12 @@ interface PhaseAccordionProps {
   phase: Phase;
   tasks: Task[];
   projectId: string;
+  links: TaskGithubLink[] | null;
+  repositories: LinkRepositoryOption[] | null;
 }
 
 
-export function PhaseAccordion({ phase, tasks, projectId }: PhaseAccordionProps) {
+export function PhaseAccordion({ phase, tasks, projectId, links, repositories }: PhaseAccordionProps) {
 
   const [open, setOpen] = useState(false);
   const dict = useDict();
@@ -68,7 +71,14 @@ export function PhaseAccordion({ phase, tasks, projectId }: PhaseAccordionProps)
       {open && tasks.length > 0 && (
         <div style={{ borderTop: '1px solid rgba(255,255,255,0.07)' }}>
           {tasks.map((task, i) => (
-            <TaskRow key={task.id} task={task} projectId={projectId} isLast={i === tasks.length - 1} />
+            <TaskRow
+              key={task.id}
+              task={task}
+              projectId={projectId}
+              links={links && links.filter((link) => link.taskId === task.id)}
+              repositories={repositories}
+              isLast={i === tasks.length - 1}
+            />
           ))}
         </div>
       )}

@@ -21,6 +21,7 @@ import { SchedulingModule } from "./modules/scheduling/scheduling.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
 import { ToolApprovalsModule } from "./modules/tool-approvals/tool-approvals.module";
 import { GithubModule } from "./modules/github/github.module";
+import { TaskLinksModule } from "./modules/github/task-links/task-links.module";
 
 
 @Module({
@@ -46,6 +47,7 @@ import { GithubModule } from "./modules/github/github.module";
     NotificationsModule,
     ToolApprovalsModule,
     GithubModule,
+    TaskLinksModule,
   ],
 })
 export class AppModule {}
