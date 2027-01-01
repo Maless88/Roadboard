@@ -212,6 +212,13 @@ export const enDict: Dictionary = {
       createButton: 'Link',
       creating: 'Linking…',
       remove: 'Remove',
+      tabImpact: 'Impact',
+      impactIntro: 'What depends on this node',
+      impactDirect: 'Direct · 1 hop',
+      impactIndirect: 'Indirect · 2 hops',
+      impactRemote: 'Remote · 3–10 hops',
+      noImpact: 'No nodes depend on this one.',
+      impactError: 'Failed to load impact',
     },
     domainGroups: {
       title: 'Domain groups',

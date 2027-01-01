@@ -5,6 +5,7 @@ import type { ArchitectureNodeDetail, ArchitectureLink } from '@/lib/api';
 import { useDict } from '@/lib/i18n/locale-context';
 import { createNodeLinkAction, deleteNodeLinkAction, listEntityOptionsAction } from './actions';
 import type { EntityOption } from './actions';
+import { ImpactPanel } from './node-impact-panel';
 
 
 const ENTITY_TYPES = ['task', 'decision', 'milestone', 'memory_entry'] as const;
@@ -28,19 +29,21 @@ interface DrawerProps {
   projectId: string;
   nodeId: string | null;
   onClose: () => void;
+  onSelectNode: (nodeId: string) => void;
 }
 
 
-type Tab = 'info' | 'decisions' | 'tasks' | 'memory' | 'links';
+type Tab = 'info' | 'decisions' | 'tasks' | 'memory' | 'links' | 'impact';
 
 
-export function NodeDrawer({ projectId, nodeId, onClose }: DrawerProps) {
+export function NodeDrawer({ projectId, nodeId, onClose, onSelectNode }: DrawerProps) {
 
   const dict = useDict();
   const [node, setNode] = useState<ArchitectureNodeDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState<Tab>('info');
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
 
@@ -62,7 +65,7 @@ export function NodeDrawer({ projectId, nodeId, onClose }: DrawerProps) {
       .finally(() => { if (!cancelled) setLoading(false); });
 
     return () => { cancelled = true; };
-  }, [nodeId, projectId]);
+  }, [nodeId, projectId, attempt]);
 
   if (!nodeId) return null;
 
@@ -82,6 +85,7 @@ export function NodeDrawer({ projectId, nodeId, onClose }: DrawerProps) {
     { key: 'tasks', label: dict.codeflow.drawer.tabTasks, count: tasks.length },
     { key: 'memory', label: dict.codeflow.drawer.tabMemory, count: memory.length },
     { key: 'links', label: dict.codeflow.drawer.tabLinks, count: allLinks.length },
+    { key: 'impact', label: dict.codeflow.drawer.tabImpact, count: 0 },
   ];
 
   return (
@@ -116,7 +120,7 @@ export function NodeDrawer({ projectId, nodeId, onClose }: DrawerProps) {
 
       {node && (
         <nav
-          className="flex gap-1 px-3 pt-3"
+          className="flex flex-wrap gap-1 px-3 pt-3"
           style={{ borderBottom: '1px solid var(--border-soft)' }}
         >
           {TABS.map((t) => {
@@ -165,6 +169,17 @@ export function NodeDrawer({ projectId, nodeId, onClose }: DrawerProps) {
             projectId={projectId}
             emptyMsg={dict.codeflow.drawer.noMemory}
             removeLabel={dict.codeflow.drawer.remove}
+          />
+        )}
+        {node && tab === 'impact' && (
+          <ImpactPanel
+            key={node.id}
+            projectId={projectId}
+            nodeId={node.id}
+            onSelectNode={(id) => {
+              setAttempt((n) => n + 1);
+              onSelectNode(id);
+            }}
           />
         )}
         {node && tab === 'links' && (

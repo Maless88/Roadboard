@@ -210,6 +210,13 @@ export const itDict = {
       createButton: 'Collega',
       creating: 'Collego…',
       remove: 'Rimuovi',
+      tabImpact: 'Impatto',
+      impactIntro: 'Chi dipende da questo nodo',
+      impactDirect: 'Diretti · 1 passo',
+      impactIndirect: 'Indiretti · 2 passi',
+      impactRemote: 'Remoti · 3–10 passi',
+      noImpact: 'Nessun nodo dipende da questo.',
+      impactError: 'Impossibile caricare l\'impatto',
     },
     domainGroups: {
       title: 'Gruppi di dominio',

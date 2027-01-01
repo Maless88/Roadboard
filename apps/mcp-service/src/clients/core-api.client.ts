@@ -594,6 +594,28 @@ export class CoreApiClient {
   }
 
 
+  async getChangeImpact(
+    projectId: string,
+    nodeId: string,
+  ): Promise<{ direct: unknown[]; indirect: unknown[]; remote: unknown[] }> {
+
+    const res = await fetch(
+      `${BASE_URL}/projects/${encodeURIComponent(projectId)}/codeflow/graph/nodes/${encodeURIComponent(nodeId)}/impact`,
+      { headers: this.headers() },
+    );
+
+    if (!res.ok) {
+      const reasons: Record<number, string> = {
+        403: " (access to this project denied)",
+        404: " (node not found)",
+      };
+      throw new Error(`core-api getChangeImpact failed: ${res.status}${reasons[res.status] ?? ""}`);
+    }
+
+    return (await res.json()) as { direct: unknown[]; indirect: unknown[]; remote: unknown[] };
+  }
+
+
   async listEntityArchitectureLinks(projectId: string, entityType: string, entityId: string): Promise<unknown> {
 
     const params = new URLSearchParams({ entityType, entityId });

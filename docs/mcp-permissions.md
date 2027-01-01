@@ -49,7 +49,7 @@ The scope `project.admin` is a wildcard that satisfies any scope requirement (ch
 | `memory.write` | `create_memory_entry`, `create_handoff` |
 | `decision.write` | `create_decision`, `update_decision` |
 | `project.admin` | `create_project` |
-| `codeflow.read` | `get_architecture_map`, `get_node_context`, `get_architecture_snapshot` |
+| `codeflow.read` | `get_architecture_map`, `get_node_context`, `get_change_impact`, `get_architecture_snapshot` |
 | `codeflow.write` | `create_architecture_repository`, `create_architecture_node`, `create_architecture_edge`, `create_architecture_link`, `create_architecture_annotation`, `ingest_architecture`, `link_task_to_node` |
 
 The tool `initial_instructions` requires no scope (it is in `NO_SCOPE_TOOLS`).

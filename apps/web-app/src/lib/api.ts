@@ -1252,6 +1252,39 @@ export async function getArchitectureNode(
 }
 
 
+export interface ArchitectureImpactNode {
+  id: string;
+  type: string;
+  name: string;
+  path: string | null;
+}
+
+
+export interface ArchitectureImpact {
+  triggerNode: ArchitectureImpactNode;
+  direct: ArchitectureImpactNode[];
+  indirect: ArchitectureImpactNode[];
+  remote: ArchitectureImpactNode[];
+}
+
+
+export async function getArchitectureNodeImpact(
+  token: string,
+  projectId: string,
+  nodeId: string,
+): Promise<ArchitectureImpact> {
+
+  const res = await fetch(
+    `${CORE_API}/projects/${encodeURIComponent(projectId)}/codeflow/graph/nodes/${encodeURIComponent(nodeId)}/impact`,
+    { headers: authHeaders(token) },
+  );
+
+  if (!res.ok) throw new Error(`Failed to fetch node impact: ${res.status}`);
+
+  return res.json() as Promise<ArchitectureImpact>;
+}
+
+
 export async function createArchitectureLink(
   token: string,
   projectId: string,
