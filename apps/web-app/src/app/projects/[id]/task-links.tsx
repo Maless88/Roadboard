@@ -3,11 +3,28 @@
 import { useRef, useState, useTransition } from 'react';
 import { createTaskLinkAction, deleteTaskLinkAction } from '@/app/actions';
 import { useDict } from '@/lib/i18n/locale-context';
-import type { TaskGithubLink } from '@/lib/api';
-import type { LinkRepositoryOption } from '@/lib/task-links';
+import { currentLinkStatus, type LinkRepositoryOption } from '@/lib/task-links';
+import { useTaskLinkRefresh } from './task-link-refresh';
+import type { TaskGithubLink, TaskLinkRefresh } from '@/lib/api';
 
 
 const FIELD_CLASS = 'glass-input text-xs rounded-lg px-2 py-1.5 text-gray-300 focus:outline-none focus:ring-1 focus:ring-indigo-500';
+
+const STATE_COLOR = {
+  open: 'bg-green-500/10 text-green-400',
+  closed: 'bg-gray-500/10 text-gray-400',
+  merged: 'bg-purple-500/10 text-purple-400',
+};
+
+
+/** One line for the whole block, or null. */
+function refreshMessage(t: ReturnType<typeof useDict>['taskLinks'], data: TaskLinkRefresh): string | null {
+
+  if (data.results.some((r) => r.result === 'no_token')) return t.refreshNoToken;
+  if (data.results.some((r) => r.result === 'token_rejected')) return t.refreshTokenRejected;
+
+  return data.retryAfterSeconds === null ? null : t.refreshWait(Math.ceil(data.retryAfterSeconds / 60));
+}
 
 
 interface TaskLinksProps {
@@ -28,6 +45,9 @@ export function TaskLinks({ projectId, taskId, links, repositories }: TaskLinksP
   const [error, setError] = useState('');
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const { last, running, refresh } = useTaskLinkRefresh();
+  const own = last?.taskId === taskId ? last : null;
+  const data = own && 'data' in own ? own.data : null;
 
   function run(linkId: string | null, action: () => Promise<{ error?: string }>) {
 
@@ -73,6 +93,9 @@ export function TaskLinks({ projectId, taskId, links, repositories }: TaskLinksP
 
         const kind = link.kind === 'issue' ? t.kindIssue : t.kindPullRequest;
         const name = `${link.url ? `${link.owner}/${link.repo}` : link.repositoryName}#${link.number}`;
+        const result = data?.results.find((r) => r.linkId === link.id);
+        const status = currentLinkStatus(link, result);
+        const note = result && result.result in t.note ? t.note[result.result as keyof typeof t.note] : null;
         const removeLabel = isPending && removingId === link.id ? t.removing : t.remove;
 
         return (
@@ -97,9 +120,34 @@ export function TaskLinks({ projectId, taskId, links, repositories }: TaskLinksP
             >
               {removeLabel}
             </button>
+            <span aria-live="polite" className="flex flex-wrap items-center gap-2 min-w-0">
+              {status && (
+                <>
+                  <span className={`shrink-0 px-2 py-0.5 rounded-full font-medium ${STATE_COLOR[status.state]}`}>{t.state[status.state]}</span>
+                  <span className="text-gray-300 break-words min-w-0">{status.title}</span>
+                </>
+              )}
+              {note && <span className="text-gray-500">{note}</span>}
+            </span>
           </div>
         );
       })}
+
+      {links.some((link) => link.url) && (
+        <button
+          type="button"
+          disabled={running}
+          onClick={() => void refresh(taskId)}
+          className="text-xs text-indigo-400 hover:text-indigo-300 disabled:opacity-50 transition-colors"
+        >
+          {running ? t.refreshing : t.refresh}
+        </button>
+      )}
+
+      <div role="status" className="text-xs">
+        {own && 'error' in own && <p className="text-red-400">{own.error}</p>}
+        {data && <p className="text-yellow-400">{refreshMessage(t, data)}</p>}
+      </div>
 
       {repositories === null ? (
         <p className="text-xs text-red-400">{t.repositoriesFailed}</p>

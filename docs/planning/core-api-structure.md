@@ -57,7 +57,7 @@ apps/core-api/
       codeflow/        # graph, repositories, domain-groups controllers
       dashboards/
       decisions/
-      github/          # github-credential.controller (personal token), task-links/ (task <-> issue/PR)
+      github/          # github-credential.controller (personal token), task-links/ (task <-> issue/PR, status refresh)
       health/
       memory/
       notifications/
@@ -228,6 +228,12 @@ Real controllers today expose flat, top-level routes rather than nested `/projec
 - `GET /projects/:projectId/task-links` (`project.read`)
 - `POST /projects/:projectId/tasks/:taskId/links` (`project.write`)
 - `DELETE /projects/:projectId/tasks/:taskId/links/:linkId` (`project.write`)
+- `POST /projects/:projectId/tasks/:taskId/links/refresh` (`project.read`, web session only, `no-store`)
+
+The link refresh reads title and state from GitHub with the caller's own token, one link after the other (30 s in all), and stores nothing: the answer carries them and the page keeps them in memory. Limits:
+- "one refresh at a time" and the wait after a GitHub limit (1 second to 24 hours) belong to the RoadBoard user and live in the memory of one API process: they are lost on restart, and two users with the same GitHub account wait separately. Saving or removing the token does not end the wait; a token replaced during a refresh is used until that refresh ends.
+- the web app compares the account of the page with the session before the request and again after the answer. After an account switch in another tab, what a tab already shows goes at the next refresh of the visible page; a sign-in that completes between the last check and the display can leave title and state visible until then.
+- other actions of the same tab wait for a running refresh.
 
 ## Write vs Read Separation
 Inside the core API, strongly separate:

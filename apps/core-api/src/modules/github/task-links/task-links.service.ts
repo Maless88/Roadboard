@@ -58,7 +58,7 @@ export function toTaskLinkView(row: LinkRow): TaskLinkView {
 
 
 /** `owner/repo` in lower case (GitHub ignores case), or null when the URL is not a github.com repository. */
-function repoKey(repoUrl: string | null): string | null {
+export function repoKey(repoUrl: string | null): string | null {
 
   const ref = parseGithubRepo(repoUrl);
 

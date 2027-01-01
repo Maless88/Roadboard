@@ -7,7 +7,9 @@ import { AuthGuard } from '../../../common/auth.guard';
 import { GrantCheckGuard } from '../../../common/grant-check.guard';
 import { RequireGrant } from '../../../common/require-grant.decorator';
 import { CurrentUser } from '../../../common/user.decorator';
+import { WebSessionGuard } from '../../../common/web-session.guard';
 import { CreateTaskLinkDto } from './create-task-link.dto';
+import { TaskLinkRefreshService, type TaskLinkRefreshView } from './task-link-refresh.service';
 import { TaskLinksService, type TaskLinkView } from './task-links.service';
 
 
@@ -15,7 +17,10 @@ import { TaskLinksService, type TaskLinkView } from './task-links.service';
 @Controller('projects/:projectId')
 export class TaskLinksController {
 
-  constructor(@Inject(TaskLinksService) private readonly links: TaskLinksService) {}
+  constructor(
+    @Inject(TaskLinksService) private readonly links: TaskLinksService,
+    @Inject(TaskLinkRefreshService) private readonly refreshes: TaskLinkRefreshService,
+  ) {}
 
 
   @RequireGrant(GrantType.PROJECT_READ)
@@ -36,6 +41,20 @@ export class TaskLinksController {
   ): Promise<TaskLinkView> {
 
     return this.links.create(projectId, taskId, user.userId, dto);
+  }
+
+
+  @RequireGrant(GrantType.PROJECT_READ)
+  @UseGuards(WebSessionGuard)
+  @HttpCode(200)
+  @Post('tasks/:taskId/links/refresh')
+  refresh(
+    @Param('projectId') projectId: string,
+    @Param('taskId') taskId: string,
+    @CurrentUser() user: { userId: string },
+  ): Promise<TaskLinkRefreshView> {
+
+    return this.refreshes.refresh(projectId, taskId, user.userId);
   }
 
 

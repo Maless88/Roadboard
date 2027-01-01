@@ -38,6 +38,7 @@ import { EditThumbnailForm } from './edit-thumbnail-form';
 import { PhaseAccordion } from './phase-accordion';
 import { DecisionAccordion } from './decision-accordion';
 import { TaskRow } from './task-row';
+import { TaskLinkRefreshProvider } from './task-link-refresh';
 import { ActivityTimeline } from './activity-timeline';
 import { AttributionLine } from './attribution-line';
 import { Markdown } from '@/components/markdown';
@@ -297,38 +298,40 @@ export default async function ProjectDetailPage({ params, searchParams }: Props)
       <main className="mx-auto max-w-5xl px-8 py-6">
         <TabNav activeTab={tab} isOwner={isOwner} />
 
-        {tab === 'tasks' && <TasksTab token={token} projectId={id} repositories={repositories} dict={dict} />}
-        {tab === 'phases' && <PhasesTab token={token} projectId={id} repositories={repositories} dict={dict} />}
-        {tab === 'decisions' && <DecisionsTab token={token} projectId={id} dict={dict} />}
-        {tab === 'memory' && <MemoryTab token={token} projectId={id} q={q} dict={dict} />}
-        {tab === 'codeflow' && <CodeflowTab token={token} projectId={id} activeView={cf} dict={dict} />}
-        {(tab === 'activity' || tab === 'audit') && (
-          <div className="space-y-3">
-            <h2 className="text-sm font-semibold text-white">{dict.activity.title}</h2>
-            <ActivityTimeline
-              token={token}
+        <TaskLinkRefreshProvider key={`${session.userId}:${id}`} viewerId={session.userId} projectId={id}>
+          {tab === 'tasks' && <TasksTab token={token} projectId={id} repositories={repositories} dict={dict} />}
+          {tab === 'phases' && <PhasesTab token={token} projectId={id} repositories={repositories} dict={dict} />}
+          {tab === 'decisions' && <DecisionsTab token={token} projectId={id} dict={dict} />}
+          {tab === 'memory' && <MemoryTab token={token} projectId={id} q={q} dict={dict} />}
+          {tab === 'codeflow' && <CodeflowTab token={token} projectId={id} activeView={cf} dict={dict} />}
+          {(tab === 'activity' || tab === 'audit') && (
+            <div className="space-y-3">
+              <h2 className="text-sm font-semibold text-white">{dict.activity.title}</h2>
+              <ActivityTimeline
+                token={token}
+                projectId={id}
+                dict={dict}
+                filters={{
+                  eventType: sp.eventType,
+                  actorType: sp.actorType,
+                  dateFrom: sp.dateFrom,
+                  dateTo: sp.dateTo,
+                  page: sp.page,
+                }}
+              />
+            </div>
+          )}
+          {tab === 'contributors' && (
+            <ContributorsTabLoader token={token} projectId={id} session={session} project={project} dict={dict} />
+          )}
+          {tab === 'settings' && isOwner && (
+            <EditThumbnailForm
               projectId={id}
-              dict={dict}
-              filters={{
-                eventType: sp.eventType,
-                actorType: sp.actorType,
-                dateFrom: sp.dateFrom,
-                dateTo: sp.dateTo,
-                page: sp.page,
-              }}
+              initialHomeUrl={project.homeUrl ?? null}
+              initialThumbnailUrl={project.thumbnailUrl ?? null}
             />
-          </div>
-        )}
-        {tab === 'contributors' && (
-          <ContributorsTabLoader token={token} projectId={id} session={session} project={project} dict={dict} />
-        )}
-        {tab === 'settings' && isOwner && (
-          <EditThumbnailForm
-            projectId={id}
-            initialHomeUrl={project.homeUrl ?? null}
-            initialThumbnailUrl={project.thumbnailUrl ?? null}
-          />
-        )}
+          )}
+        </TaskLinkRefreshProvider>
       </main>
     </AppShell>
   );

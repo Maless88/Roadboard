@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Added
 - Personal GitHub token in the settings: one per user, stored encrypted, managed from web sessions only; RoadBoard does not check its permissions
 - Task links to GitHub: link a task to an issue or pull request of a repository attached to the project, up to 20 per task, without any request to GitHub
+- "Refresh status" button on the GitHub links of a task: reads title and state (open, closed, merged) with your own token, on request only, and stores nothing; after a GitHub limit it waits before asking again, and this wait is lost when the API restarts
 
 ## [0.16.0] - 2026-07-22
 

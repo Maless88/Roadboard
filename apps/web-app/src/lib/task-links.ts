@@ -1,3 +1,4 @@
+import type { TaskGithubLink, TaskLinkRefreshResult } from './api';
 import type { Dictionary } from './i18n/types';
 
 
@@ -48,4 +49,29 @@ export function taskLinkErrorMessage(dict: Dictionary, status: number): string {
   if (status === 409) return t.errorConflict;
 
   return t.errorGeneric(status);
+}
+
+
+/** Same idea as `taskLinkErrorMessage`, for the "Refresh status" button. */
+export function taskLinkRefreshErrorMessage(dict: Dictionary, status: number): string {
+
+  const t = dict.taskLinks;
+
+  if (status === 403) return t.refreshForbidden;
+  if (status === 409) return t.refreshRunning;
+  if (status === 0 || status === 401 || status === 404) return taskLinkErrorMessage(dict, status);
+
+  return t.refreshFailed(status);
+}
+
+
+/** Title and state to show for a link: only what was read from the repository the link points to now. */
+export function currentLinkStatus(
+  link: Pick<TaskGithubLink, 'owner' | 'repo'>,
+  result: TaskLinkRefreshResult | undefined,
+): Extract<TaskLinkRefreshResult, { result: 'ok' }> | null {
+
+  if (result?.result !== 'ok' || !link.owner || !link.repo) return null;
+
+  return result.repo === `${link.owner}/${link.repo}`.toLowerCase() ? result : null;
 }

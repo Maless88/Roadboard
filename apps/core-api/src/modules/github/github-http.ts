@@ -1,10 +1,12 @@
 /**
- * The one place that talks to the GitHub REST API. GET only, no retry, no redirect following.
+ * GitHub REST calls made with a user's personal token go through here. GET only, no retry, no redirect
+ * following.
  *
- * Secrets discipline: the token is only ever placed in the `Authorization` header. Every thrown
- * error is swallowed into `{ type: 'network' }`; nothing here logs, and nothing returned carries
- * the token, the request headers, the error object or an upstream message. Callers read only the
- * fields they need from `body` and never return or log it.
+ * Secrets discipline: the token is placed only in the `Authorization` header. A failed request becomes
+ * `{ type: 'network' }`; a body that cannot be read or parsed becomes `body: undefined`, with status
+ * and headers kept. Nothing here logs or returns the request headers or the error object. `body` is
+ * the upstream JSON as received: callers read only the fields they need from it and never return or
+ * log the body itself.
  */
 
 
@@ -79,11 +81,12 @@ export async function githubGet(path: string, token: string, timeoutMs = 10_000)
       },
     });
 
-    const text = await res.text();
     let body: unknown | undefined;
 
+    // A body that cannot be read or parsed must not hide the status and the headers.
     try {
 
+      const text = await res.text();
       body = text.length > 0 ? JSON.parse(text) : undefined;
     } catch {
 

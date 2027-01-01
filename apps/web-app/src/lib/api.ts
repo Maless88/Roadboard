@@ -1701,6 +1701,21 @@ export async function listTaskLinks(token: string, projectId: string): Promise<T
 }
 
 
+export type TaskLinkRefreshResult =
+  | { linkId: string; result: 'ok'; repo: string; title: string; state: 'open' | 'closed' | 'merged' }
+  | {
+    linkId: string;
+    result: 'no_token' | 'token_rejected' | 'unavailable' | 'kind_mismatch' | 'rate_limited' | 'error'
+      | 'repository_unusable' | 'not_attempted';
+  };
+
+
+export interface TaskLinkRefresh {
+  results: TaskLinkRefreshResult[];
+  retryAfterSeconds: number | null;
+}
+
+
 /** Never throws a server message: the caller maps the HTTP status to its own text (`status: 0` = unreachable). */
 export async function createTaskLink(
   token: string,
@@ -1739,6 +1754,28 @@ export async function deleteTaskLink(
     );
 
     return res.ok ? { ok: true } : { ok: false, status: res.status };
+  } catch {
+
+    return { ok: false, status: 0 };
+  }
+}
+
+
+/** Title and state read from GitHub with the caller's own token. Never cached. */
+export async function refreshTaskLinks(
+  token: string,
+  projectId: string,
+  taskId: string,
+): Promise<{ ok: true; data: TaskLinkRefresh } | { ok: false; status: number }> {
+
+  try {
+
+    const res = await fetch(
+      `${CORE_API}/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/links/refresh`,
+      { method: 'POST', headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' },
+    );
+
+    return res.ok ? { ok: true, data: (await res.json()) as TaskLinkRefresh } : { ok: false, status: res.status };
   } catch {
 
     return { ok: false, status: 0 };

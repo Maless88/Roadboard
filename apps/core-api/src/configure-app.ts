@@ -14,6 +14,9 @@ const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
 // 5 MiB and this, `parseDocument` reports `{document, null, file, LimitExceeded}`.
 export const PORTABLE_BODY_LIMIT = 6 * 1024 * 1024;
 
+// The answer carries titles read from GitHub with the caller's own token.
+const TASK_LINK_REFRESH_ROUTE = "/projects/:projectId/tasks/:taskId/links/refresh";
+
 
 interface NoStoreHookHost {
   addHook(
@@ -68,12 +71,16 @@ export async function configureApp(app: NestFastifyApplication): Promise<void> {
     (_req, body, done) => done(null, body),
   );
 
-  // GitHub credential responses must never be cached, including the ones produced before Nest's
-  // interceptors run (guard 401, NUL-guard 400): `onSend` sees every response. The matched route
+  // GitHub credential and task link refresh responses must never be cached, including the ones
+  // produced before Nest's interceptors run (guard 401, NUL-guard 400): `onSend` sees every response. The matched route
   // pattern catches percent-encoded paths (`/%67ithub/...`); the raw URL still covers 404s.
   (fastify as unknown as NoStoreHookHost).addHook("onSend", async (request, reply, payload) => {
 
     if (isGithubPath(request.routeOptions?.url ?? "") || isGithubPath(request.url)) {
+      reply.header("Cache-Control", "private, no-store");
+    }
+
+    if (request.routeOptions?.url === TASK_LINK_REFRESH_ROUTE) {
       reply.header("Cache-Control", "private, no-store");
     }
 

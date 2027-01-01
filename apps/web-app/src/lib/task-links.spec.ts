@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { enDict } from './i18n/en';
 import { itDict } from './i18n/it';
-import { linkRepositoryOptions, parseGithubRepoUrl, taskLinkErrorMessage } from './task-links';
+import {
+  currentLinkStatus, linkRepositoryOptions, parseGithubRepoUrl, taskLinkErrorMessage, taskLinkRefreshErrorMessage,
+} from './task-links';
 
 
 describe('parseGithubRepoUrl', () => {
@@ -51,5 +53,36 @@ describe('taskLinkErrorMessage', () => {
   it.each([0, 400, 401, 403, 404, 409, 500])('status %s has a distinct non-empty text per locale', (status) => {
     expect(taskLinkErrorMessage(enDict, status)).not.toBe('');
     expect(taskLinkErrorMessage(itDict, status)).not.toBe(taskLinkErrorMessage(enDict, status));
+  });
+});
+
+
+describe('taskLinkRefreshErrorMessage', () => {
+
+  it('has its own texts for 403 and 409', () => {
+    expect(taskLinkRefreshErrorMessage(enDict, 403)).toBe(enDict.taskLinks.refreshForbidden);
+    expect(taskLinkRefreshErrorMessage(enDict, 409)).toBe(enDict.taskLinks.refreshRunning);
+  });
+
+  it.each([0, 401, 403, 404, 409, 500])('status %s has a distinct non-empty text per locale', (status) => {
+    expect(taskLinkRefreshErrorMessage(enDict, status)).not.toBe('');
+    expect(taskLinkRefreshErrorMessage(itDict, status)).not.toBe(taskLinkRefreshErrorMessage(enDict, status));
+  });
+});
+
+
+describe('currentLinkStatus', () => {
+
+  const ok = { linkId: 'l', result: 'ok' as const, repo: 'acme/widgets', title: 'A title', state: 'merged' as const };
+
+  it('gives the status only for the repository the link points to now, ignoring case', () => {
+    expect(currentLinkStatus({ owner: 'Acme', repo: 'Widgets' }, ok)).toBe(ok);
+    expect(currentLinkStatus({ owner: 'acme', repo: 'other' }, ok)).toBeNull();
+    expect(currentLinkStatus({ owner: null, repo: null }, ok)).toBeNull();
+  });
+
+  it('gives nothing without an ok result', () => {
+    expect(currentLinkStatus({ owner: 'acme', repo: 'widgets' }, undefined)).toBeNull();
+    expect(currentLinkStatus({ owner: 'acme', repo: 'widgets' }, { linkId: 'l', result: 'error' })).toBeNull();
   });
 });

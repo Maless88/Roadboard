@@ -95,6 +95,24 @@ describe('githubGet', () => {
   });
 
 
+  it('keeps status and headers when the connection dies after the headers', async () => {
+
+    process.env.GITHUB_API_URL = baseUrl;
+    handler = (res) => {
+      res.writeHead(401, { 'content-type': 'application/json', 'content-length': '100', 'retry-after': '30' });
+      res.write('{"message":');
+      setTimeout(() => res.destroy(), 50);
+    };
+
+    expect(await githubGet('/user', TOKEN)).toEqual({
+      type: 'response',
+      status: 401,
+      headers: { rateLimitRemaining: null, rateLimitReset: null, retryAfter: '30' },
+      body: undefined,
+    });
+  });
+
+
   it('returns a 3xx as a status and does not follow it', async () => {
 
     process.env.GITHUB_API_URL = baseUrl;

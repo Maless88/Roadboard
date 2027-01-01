@@ -9,12 +9,12 @@ import {
   archiveProjectForMe, unarchiveProjectForMe,
   listProjectRepositories, createProjectRepository, deleteProjectRepository,
   updateProject, uploadProjectThumbnail,
-  createTaskLink, deleteTaskLink,
-  type RepositoryProvider,
+  createTaskLink, deleteTaskLink, refreshTaskLinks, validateSession,
+  type RepositoryProvider, type TaskLinkRefresh,
 } from '@/lib/api';
 import { setToken, clearToken, getToken } from '@/lib/auth';
 import { LOCALE_COOKIE, SUPPORTED_LOCALES, getDict, type Locale } from '@/lib/i18n';
-import { taskLinkErrorMessage } from '@/lib/task-links';
+import { taskLinkErrorMessage, taskLinkRefreshErrorMessage } from '@/lib/task-links';
 
 
 function safePostLoginRedirect(inviteToken: string | null | undefined): string {
@@ -476,4 +476,29 @@ export async function deleteTaskLinkAction(
   if (res.ok || res.status === 404 || res.status === 409) revalidatePath(`/projects/${projectId}`);
 
   return res.ok ? {} : { error: taskLinkErrorMessage(dict, res.status) };
+}
+
+
+/** True when the session cookie still belongs to the user the page was rendered for. Authorizes nothing. */
+export async function isCurrentUserAction(viewerId: string): Promise<boolean> {
+
+  const token = await getToken();
+
+  return token !== null && (await validateSession(token))?.userId === viewerId;
+}
+
+
+export async function refreshTaskLinksAction(
+  viewerId: string,
+  projectId: string,
+  taskId: string,
+): Promise<{ data: TaskLinkRefresh } | { error: string } | { accountChanged: true }> {
+
+  const token = await getToken();
+
+  if (!token || !(await isCurrentUserAction(viewerId))) return { accountChanged: true };
+
+  const res = await refreshTaskLinks(token, projectId, taskId);
+
+  return res.ok ? { data: res.data } : { error: taskLinkRefreshErrorMessage(await getDict(), res.status) };
 }
