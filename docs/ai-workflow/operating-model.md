@@ -11,18 +11,18 @@ This document is the **single source of truth** for the workflow. If `CLAUDE.md`
 
 There are **two gates**: a prompt gate before a Worker is spawned (Analyst prompt
 review) and an output gate before a result is promoted to `tasks/done/` (Analyst output
-review, then Architect promote). Every task enters the workflow through the skill chain
-below.
+review, then Architect promote). High-risk work adds a read-only Codex check at both gates
+(§Codex second check). Every task enters the workflow through the skill chain below.
 
 ## OPERATING MODEL
 
 ### Roles — Analyst / Architect / Worker (single-session subagent model)
 
-Every Claude execution session is run by the **Architect**. Implementation is delegated to **Worker** subagents spawned from the Architect session via the Agent tool. The **Analyst** is a **review gate**: before any Worker prompt is spawned, it is reviewed and must reach an `approved` verdict. The Analyst may be a spawned subagent (Analyst role) or an external reviewer (Codex/ChatGPT) — the file protocol is identical. Serena state is shared across Claude instances — the Architect activates the project once and subagents inherit it automatically.
+Every Claude execution session is run by the **Architect**. Implementation is delegated to **Worker** subagents spawned from the Architect session via the Agent tool. The **Analyst** is a **review gate**: before any Worker prompt is spawned, it is reviewed and must reach an `approved` verdict. The Analyst is an independent Claude subagent with fresh context (Analyst role), at both gates. Codex adds a second, read-only check on high-risk work and is the Analyst only when the developer explicitly assigns it (§Codex second check). Serena state is shared across Claude instances — the Architect activates the project once and subagents inherit it automatically.
 
 #### Default role
 
-If the developer does not assign a role explicitly, assume **Architect**. When the Architect spawns a subagent via the Agent tool, the briefing must explicitly state its role: *"You are running in Worker role."* or *"You are running in Analyst role."* This ensures the subagent applies the right rules regardless of default.
+If the developer does not assign a role explicitly, assume **Architect** in a Claude session; Codex defaults to the second check (§Codex second check). When the Architect spawns a subagent via the Agent tool, the briefing must explicitly state its role: *"You are running in Worker role."* or *"You are running in Analyst role."* This ensures the subagent applies the right rules regardless of default.
 
 #### Model check at session start
 
@@ -90,6 +90,40 @@ Analyst does NOT:
 - Spawn Worker or Analyst subagents.
 - Overwrite prior review rounds.
 
+##### Codex second check (high-risk work)
+
+The normal reviewer at both gates is the Claude Analyst. High-risk work also needs a
+**read-only check by Codex at both gates**: on the prompt and on the result. In this document
+"high-risk work" means anything that touches:
+
+- access and permissions;
+- data loss;
+- schema or data migrations;
+- production and deployment;
+- parts shared between projects;
+- architecture decisions with wide effects.
+
+How it works:
+
+- Codex reports to the Architect. It edits no files, changes no status and does not replace
+  the Claude Analyst.
+- The Architect records the findings in the review log of that gate, under
+  `### Codex check — <blocking | no blocking findings | unavailable>`, and resolves the
+  blocking ones before approval. This entry is not a review round.
+- The Analyst does not write `approved` on high-risk work while the Codex entry for that gate
+  is missing, has an unresolved blocking finding, or says `unavailable` without the
+  developer's decision.
+- If `approved` was already written when a blocking finding arrives, the Architect sets the
+  gate back to `status: in-review` or `output_status: pending`, has the finding resolved (by
+  the Worker at the output gate) and resubmits to the Analyst.
+- **Low or medium risk**: Codex does not start on its own. The developer may ask for it.
+- **Codex unavailable**: the Architect records it in the log and tells the developer. The
+  high-risk approval stays on hold (`status: in-review` or `output_status: pending`) until the
+  developer decides; the Architect records the decision in the same log. Never skip the check
+  silently.
+- **Codex as the only reviewer**: only when the developer explicitly assigns it. Codex then
+  acts as the Analyst and follows the Analyst protocol; no separate Codex check is needed.
+
 #### 2. Architect
 
 Designs and plans. Does not directly modify source code — implementation happens via Worker subagents. Owns the prompt through the review loop.
@@ -105,7 +139,7 @@ May read source code (via Serena) to verify state, check symbol locations, or co
 The Architect–Analyst review loop (before any Worker spawn):
 
 1. Architect drafts the Worker prompt in `tasks/todo/` with frontmatter `status: draft`, `review_round: 0`.
-2. Architect submits it for review (sets `status: in-review`) — either by spawning an Analyst subagent pointed at the file, or by handing the path to an external Analyst.
+2. Architect submits it for review (sets `status: in-review`) — by spawning an Analyst subagent pointed at the file. On high-risk work it also requests the Codex check and records the findings (§Codex second check).
 3. Analyst writes a verdict (`approved` / `changes-requested`) into the frontmatter and appends a `## Review log` round.
 4. If `changes-requested`: Architect revises the prompt in place, increments `review_round`, sets `status: in-review`, and resubmits. Repeat from step 3.
 5. If `approved`: Architect proceeds to spawn (below).
@@ -121,7 +155,7 @@ Spawning a Worker (only when `status: approved`):
    - The prompt file path (the subagent reads it directly).
    - Paths to relevant spec files and key source files.
    - Any context the subagent cannot derive from reading files alone.
-5. When the Worker sets `output_status: pending`, submit the result to the Analyst for output review (§Output gate). On `changes-requested`, return the findings to the Worker; same 3-round cap.
+5. When the Worker sets `output_status: pending`, submit the result to the Analyst for output review (§Output gate), with the Codex check on high-risk work (§Codex second check). On `changes-requested`, return the findings to the Worker; same 3-round cap.
 6. Promote only per §Output gate (re-run build and tests yourself), then flip the corresponding checkboxes in `PLAN.md` and call `update_task_status` with `done` and a `completionReport`.
 
 Worker subagent context: starts empty. It receives only the briefing prompt + auto-loaded `CLAUDE.md` + MCP tools. Everything it needs must be in the briefing or discoverable from the files listed.
@@ -205,7 +239,7 @@ The Architect spawns a Worker ONLY when `status: approved`. A prompt is promoted
 
 #### Review log (MANDATORY, append-only)
 
-The Analyst appends one section per round; never overwrites prior rounds.
+The Analyst appends one section per round; never overwrites prior rounds. When Codex checks the work, the Architect also appends its findings here, or in the `## Output review log` at the output gate (§Codex second check).
 
 ```markdown
 ## Review log
@@ -223,7 +257,7 @@ The Analyst appends one section per round; never overwrites prior rounds.
 
 `run/`→`done/` is a gated transition, not a Worker self-move. Two steps stand between a finished implementation and `done/`. There is no workflow CLI for them (`scripts/agent-workflow.ts` was retired); skills that mention `review-output` and `promote` mean these two steps, performed by hand:
 
-1. **Output review (Analyst)** — the Architect submits the prompt to the Analyst. The Analyst reads the full change — modified, staged **and new** files (`git diff HEAD` alone omits untracked files) — against the prompt's `## Scope` and `## Acceptance criteria`, does not trust the Worker's self-report, and may re-run tests and mutation checks (leaving no changes behind). It records the verdict in the prompt: `output_status` → `approved` / `changes-requested`, `output_round` incremented, and a round appended to `## Output review log` (append-only, same shape as `## Review log`). Default to `changes-requested` when uncertain; after 3 rounds without approval, set `output_status: blocked-review` and escalate to the developer.
+1. **Output review (Analyst)** — the Architect submits the prompt to the Analyst; high-risk work also needs the Codex check (§Codex second check). The Analyst reads the full change — modified, staged **and new** files (`git diff HEAD` alone omits untracked files) — against the prompt's `## Scope` and `## Acceptance criteria`, does not trust the Worker's self-report, and may re-run tests and mutation checks (leaving no changes behind). It records the verdict in the prompt: `output_status` → `approved` / `changes-requested`, `output_round` incremented, and a round appended to `## Output review log` (append-only, same shape as `## Review log`). Default to `changes-requested` when uncertain; after 3 rounds without approval, set `output_status: blocked-review` and escalate to the developer.
 2. **Promote (Architect)** — move `run/`→`done/` only when, in order: (a) `output_status: approved`; (b) a re-executed build AND tests both exit 0 — the outcome is recorded in the `verification` block; (c) evidence is satisfied — if the prompt sets `requires_evidence: true` or carries a UI label (`label: ui` / `labels: [… ui …]`), `verification.evidence` must be a non-empty path to an existing file, and any non-empty `evidence` must point to a file that exists. `PLAN.md` flips and RoadBoard updates stay manual, as before.
 
 ```markdown
@@ -361,12 +395,13 @@ Which PLAN.md section and items to toggle on completion.
 
 ## Review log
 <!-- Appended by the Analyst during the review loop, one section per round.
-     Never overwrite prior rounds. The Architect spawns a Worker only when the
-     frontmatter status is `approved`. -->
+     Never overwrite prior rounds. When Codex checks the work, the Architect also
+     appends its findings. The Architect spawns a Worker only when the frontmatter status is
+     `approved`. -->
 
 ## Output review log
 <!-- Appended by the Analyst after the Worker sets output_status: pending.
-     Same format. The Architect promotes only on output_status: approved. -->
+     Same format, Codex findings included. The Architect promotes only on output_status: approved. -->
 ````
 
 #### Versioning prompts
@@ -395,6 +430,7 @@ Architect then either issues a versioned follow-up (`-v2.md`, per §Versioning p
 - A prompt in `tasks/run/` with a `## Failure note` → the Worker was blocked; the developer triages.
 - A prompt in `tasks/run/` with `output_status: changes-requested` after 3 rounds, or `blocked-review` → the output review did not pass; the developer triages.
 - A prompt in `tasks/todo/` with `status: blocked-review` → the prompt review exceeded 3 rounds; the developer decides.
+- High-risk work whose review log says that Codex is unavailable → the approval is on hold; the developer decides.
 
 ---
 

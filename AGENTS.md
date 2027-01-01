@@ -1,8 +1,18 @@
 @CLAUDE.md
 
-# Codex / ChatGPT Analyst startup
+# Codex / ChatGPT startup
 
-This project uses Codex/ChatGPT primarily as an Analyst and Claude Code as the Architect/Worker coordinator.
+Claude Code is the Architect/Worker coordinator, and the normal Analyst at both gates is an
+independent Claude with fresh context. Codex/ChatGPT has one of two roles:
+
+- **Second check (default)** — a read-only check of high-risk work, or of other work when the
+  developer asks. Report the findings to the Architect, saying which ones are blocking. Do not
+  edit files, change any status or write in the review logs: the Architect records the findings.
+- **Analyst** — only when the developer explicitly assigns it. Only then do the two review
+  protocols below apply to Codex/ChatGPT.
+
+What counts as high risk, and what happens when Codex is unavailable, is in
+`docs/ai-workflow/operating-model.md` (§Codex second check).
 
 The Analyst is a **review gate**, not a planning-brief producer. It reviews Worker
 prompts the Architect has drafted in `tasks/todo/` and returns a verdict by editing
