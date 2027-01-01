@@ -303,6 +303,35 @@ describe('GraphService (Memgraph single source of truth)', () => {
     });
 
 
+    it.each([
+      ['both ends', { fromNodeId: 'a', toNodeId: 'b' }, { fromNodeId: 'a', toNodeId: 'b' }],
+      ['only the to end', { fromNodeId: null, toNodeId: 'b' }, { toNodeId: 'b' }],
+      ['only the from end', { fromNodeId: 'a', toNodeId: null }, { fromNodeId: 'a' }],
+    ])('records %s when those are the nodes of the project', async (_name, ends, recorded) => {
+      const graph = makeGraph(() => Promise.resolve([{
+        id: 'e1', projectId: 'p1', ...ends, edgeType: 'depends_on', isManual: true,
+      }]));
+
+      const result = await makeService(graph).deleteEdge('e1', 'p1', MOCK_USER);
+
+      expect(result).toEqual({ id: 'e1', projectId: 'p1' });
+      expect(graph.run.mock.calls[1][0]).toContain('DELETE r');
+      expect(audit.recordForUser.mock.calls[0][5]).toStrictEqual({ ...recorded, edgeType: 'depends_on' });
+    });
+
+
+    it('reads the id of each end only when the node is in the project', async () => {
+      const graph = makeGraph();
+
+      await expect(makeService(graph).deleteEdge('e1', 'p1', MOCK_USER)).rejects.toBeInstanceOf(NotFoundException);
+
+      const [cypher, params] = graph.run.mock.calls[0];
+      expect(cypher).toContain('CASE WHEN a.projectId = $projectId THEN a.id END AS fromNodeId');
+      expect(cypher).toContain('CASE WHEN b.projectId = $projectId THEN b.id END AS toNodeId');
+      expect(params).toEqual({ id: 'e1', projectId: 'p1' });
+    });
+
+
     it('raises NotFoundException when edge absent in Memgraph', async () => {
       const graph = makeGraph(() => Promise.resolve([]));
       const svc = makeService(graph);
@@ -392,6 +421,28 @@ describe('GraphService (Memgraph single source of truth)', () => {
     });
 
 
+    it.each([
+      ['with the node id when the node is in the project', 'n1', { nodeId: 'n1' }],
+      ['without the node id when the node is not in the project', null, {}],
+    ])('records the event %s', async (_name, nodeId, recorded) => {
+      const graph = makeGraph(() => Promise.resolve([{
+        id: 'l1', projectId: 'p1', nodeId, entityType: 'task', entityId: 't1', linkType: 'mentions',
+      }]));
+
+      const result = await makeService(graph).deleteLink('l1', 'p1', MOCK_USER);
+
+      expect(result).toEqual({ id: 'l1', projectId: 'p1' });
+
+      const [readCypher] = graph.run.mock.calls[0];
+      expect(readCypher).toContain('OPTIONAL MATCH (n {id: l.nodeId, projectId: $projectId})');
+      expect(readCypher).toContain('n.id AS nodeId');
+      expect(graph.run.mock.calls[1][0]).toContain('DETACH DELETE l');
+      expect(audit.recordForUser.mock.calls[0][5]).toStrictEqual({
+        ...recorded, entityType: 'task', entityId: 't1', linkType: 'mentions',
+      });
+    });
+
+
     it('raises NotFoundException when link absent in Memgraph', async () => {
       const graph = makeGraph(() => Promise.resolve([]));
       const svc = makeService(graph);
@@ -468,6 +519,45 @@ describe('GraphService (Memgraph single source of truth)', () => {
   });
 
 
+  describe('elements read through a relation', () => {
+
+    it.each<[string, number, number, (svc: GraphService) => Promise<unknown>]>([
+      ['getNode', 2, 0, (svc) => svc.getNode('n1', 'p1')],
+      ['listEntityLinks', 2, 0, (svc) => svc.listEntityLinks('p1', 'task', 't1')],
+      ['getGraph', 3, 1, (svc) => svc.getGraph('p1')],
+      ['getSnapshot', 2, 2, (svc) => svc.getSnapshot('p1')],
+      ['getSnapshotCompact', 1, 2, (svc) => svc.getSnapshotCompact('p1')],
+    ])('%s returns only elements of the project', async (_name, elementCount, relationCount, call) => {
+      const graph = makeGraph(() => Promise.resolve([{ id: 'n1', nodeId: 'n1' }]));
+
+      await call(makeService(graph));
+
+      const cyphers = graph.run.mock.calls.map((c) => c[0] as string).join('\n');
+      const elements = cyphers.match(/\(\w*:(?:Link|Annotation)\b[^)]*\)/g) ?? [];
+
+      expect(elements).toHaveLength(elementCount);
+      expect(elements.filter((p) => !p.includes('projectId: $projectId'))).toEqual([]);
+
+      // One clause per MATCH, so the condition must be in the WHERE of the same MATCH.
+      const relations = cyphers.split(/\b(?:MATCH|WITH|RETURN)\b/).filter((c) => /\[(?:r\b|\w*:DEPENDS_ON\b)/.test(c));
+
+      expect(relations).toHaveLength(relationCount);
+      expect(relations.filter((c) => !/\[r(:DEPENDS_ON)?\]/.test(c)
+        || !c.includes('AND coalesce(r.projectId, $projectId) = $projectId'))).toEqual([]);
+    });
+
+
+    it('getSnapshotCompact reads annotations only on nodes of the project', async () => {
+      const graph = makeGraph();
+
+      await makeService(graph).getSnapshotCompact('p1');
+
+      const annotationCall = graph.run.mock.calls.find((c) => (c[0] as string).includes('ANNOTATES]'));
+      expect(annotationCall![0]).toContain('-[:ANNOTATES]->(n {projectId: $projectId})');
+    });
+  });
+
+
   describe('resetProject', () => {
 
     it('counts then deletes graph entities via Cypher, cleans codeRepository in Postgres, returns exact counts', async () => {
@@ -484,6 +574,7 @@ describe('GraphService (Memgraph single source of truth)', () => {
       const result = await svc.resetProject('p1') as { deletedNodes: number; deletedEdges: number };
 
       expect(result).toEqual({ deletedNodes: 4, deletedEdges: 7 });
+      expect(graph.run.mock.calls[0][0]).toContain('AND coalesce(r.projectId, $pid) = $pid');
 
       const deleteCall = graph.run.mock.calls.find((c) => (c[0] as string).includes('DETACH DELETE n'));
       expect(deleteCall).toBeDefined();
@@ -535,11 +626,11 @@ describe('GraphService (Memgraph single source of truth)', () => {
 
   describe('buildImpactCypher', () => {
 
-    it('emits a reverse-BFS query with depth limit 10, self-loop guard, project scoping', () => {
+    it('emits a reverse-BFS query with depth limit 10, self-loop guard, project scoping on every step', () => {
       const svc = makeService(makeGraph());
       const cypher = svc.buildImpactCypher();
 
-      expect(cypher).toMatch(/\(impacted\)-\[:DEPENDS_ON\s*\*1\.\.10\]->\(target\)/);
+      expect(cypher).toMatch(/\(impacted\)-\[:DEPENDS_ON\s*\*1\.\.10 \(r, n \| coalesce\(r\.projectId, \$projectId\) = \$projectId AND n\.projectId = \$projectId\)\]->\(target\)/);
       expect(cypher).toMatch(/impacted\.id\s*<>\s*\$nodeId/);
       expect(cypher).toMatch(/impacted\.projectId\s*=\s*\$projectId/);
       expect(cypher).toMatch(/min\(size\(p\)\)\s+AS\s+hopCount/);
@@ -669,6 +760,22 @@ describe('GraphService (Memgraph single source of truth)', () => {
       const result = await svc.listEntityLinks('p1', 'task', 't1');
 
       expect(result).toEqual({ links: [], nodes: [] });
+    });
+
+
+    it('returns only the links whose node is in the project', async () => {
+      const graph = makeGraph();
+      graph.run
+        .mockResolvedValueOnce([{ id: 'l1', nodeId: 'n1' }, { id: 'l2', nodeId: 'n2' }])
+        .mockResolvedValueOnce([{ id: 'n1' }]);
+
+      const result = await makeService(graph).listEntityLinks('p1', 'task', 't1') as {
+        links: Array<{ id: string }>;
+        nodes: Array<{ id: string }>;
+      };
+
+      expect(result.links.map((l) => l.id)).toEqual(['l1']);
+      expect(result.nodes.map((n) => n.id)).toEqual(['n1']);
     });
   });
 

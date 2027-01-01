@@ -278,7 +278,7 @@ export class DeepCodeScanProcessor extends WorkerHost {
     await this.flushFileNodes(graph, fileNodes);
     await this.flushSymbolNodes(graph, symbolNodes);
     await this.flushExternalPackages(graph, Array.from(externalPackages.values()));
-    await this.flushEdges(graph, edges);
+    await this.flushEdges(graph, projectId, edges);
 
     const result: DeepCodeScanResult = {
       filesProcessed: fileNodes.length,
@@ -342,7 +342,7 @@ export class DeepCodeScanProcessor extends WorkerHost {
   }
 
 
-  private async flushEdges(graph: GraphDbClient, edges: EdgeRecord[]): Promise<void> {
+  private async flushEdges(graph: GraphDbClient, projectId: string, edges: EdgeRecord[]): Promise<void> {
 
     const byType = new Map<string, EdgeRecord[]>();
 
@@ -358,9 +358,9 @@ export class DeepCodeScanProcessor extends WorkerHost {
         const chunk = list.slice(i, i + BATCH_SIZE);
         await graph.run(
           `UNWIND $rows AS row
-           MATCH (a {id: row.fromId}), (b {id: row.toId})
+           MATCH (a {id: row.fromId, projectId: $projectId}), (b {id: row.toId, projectId: $projectId})
            MERGE (a)-[:${type}]->(b)`,
-          { rows: chunk },
+          { rows: chunk, projectId },
           { mode: 'write' },
         );
       }

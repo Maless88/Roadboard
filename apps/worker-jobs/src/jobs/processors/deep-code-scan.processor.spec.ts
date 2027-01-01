@@ -155,6 +155,27 @@ describe('DeepCodeScanProcessor', () => {
   });
 
 
+  it.each(['CONTAINS', 'IMPORTS'])('matches both ends of %s by project', async (type) => {
+
+    const graph = fakeGraph();
+    const proc = new DeepCodeScanProcessor().setDepsForTest({
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      graph: graph as any,
+      listFiles: () => ['src/foo.ts'],
+      loadProject: () => [makeSourceFile({ path: '/repo/src/foo.ts', classes: ['Foo'], imports: ['react'] })],
+    });
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await proc.process({ data: { projectId: 'p1', repoPath: '/repo' } } as any);
+
+    const calls = graph.calls.filter((c) => c.cypher.includes(`MERGE (a)-[:${type}]->(b)`));
+    expect(calls).toHaveLength(1);
+    expect(calls[0].cypher).toContain('(a {id: row.fromId, projectId: $projectId})');
+    expect(calls[0].cypher).toContain('(b {id: row.toId, projectId: $projectId})');
+    expect(calls[0].params.projectId).toBe('p1');
+  });
+
+
   it('honors delta list and skips git ls-files', async () => {
 
     const graph = fakeGraph();
