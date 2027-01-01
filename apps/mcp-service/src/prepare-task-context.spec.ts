@@ -242,6 +242,29 @@ describe('prepare_task_context — compact payload', () => {
     ]);
   });
 
+  it.each([true, false])('shows reservation on the task and related tasks with compact:%s', async (compact) => {
+
+    const reservation = { agentLabel: 'agent@server', tokenName: 'my-token', user: null, since: 'a', until: 'b' };
+    const reserved = makeClient({
+      getTask: vi.fn().mockResolvedValue({ ...TASK, reservation }),
+      listTasks: vi.fn().mockResolvedValue({ items: [{ ...SIBLING_TASK, reservation: null }], nextCursor: null }),
+    });
+
+    const result = await handleToolCall(
+      reserved,
+      'prepare_task_context',
+      { projectId: 'proj-1', taskId: 'task-1', compact },
+      ALL_SCOPES,
+    );
+    const payload = JSON.parse(result.content[0].text) as {
+      task: Record<string, unknown>;
+      related_tasks: Array<Record<string, unknown>>;
+    };
+
+    expect(payload.task.reservation).toEqual(reservation);
+    expect(payload.related_tasks[0].reservation).toBeNull();
+  });
+
   it('measures payload size: compact is smaller than legacy on the same fixture', async () => {
 
     const compactResult = await handleToolCall(

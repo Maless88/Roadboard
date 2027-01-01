@@ -62,6 +62,7 @@ export class GrantCheckGuard implements CanActivate {
     }
 
     await assertProjectGrant(user.userId, projectId, requiredGrant);
+    request.checkedProjectId = projectId;
 
     return true;
   }

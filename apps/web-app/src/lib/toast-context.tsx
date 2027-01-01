@@ -102,17 +102,17 @@ const VARIANT_STYLES: Record<ToastVariant, { bg: string; border: string; color: 
   success: {
     bg: 'rgba(34,197,94,0.10)',
     border: '1px solid rgba(34,197,94,0.30)',
-    color: '#86efac',
+    color: 'text-[#86efac] [.light_&]:text-[#166534]',
   },
   error: {
     bg: 'rgba(239,68,68,0.10)',
     border: '1px solid rgba(239,68,68,0.30)',
-    color: '#fca5a5',
+    color: 'text-[#fca5a5] [.light_&]:text-[#991b1b]',
   },
   info: {
     bg: 'rgba(99,102,241,0.10)',
     border: '1px solid rgba(99,102,241,0.30)',
-    color: '#a5b4fc',
+    color: 'text-[#a5b4fc] [.light_&]:text-[#3730a3]',
   },
 };
 
@@ -124,10 +124,10 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
   return (
     <div
       role="alert"
+      className={s.color}
       style={{
         background: s.bg,
         border: s.border,
-        color: s.color,
         borderRadius: '0.625rem',
         padding: '0.75rem 1rem',
         fontSize: '0.85rem',
@@ -144,12 +144,12 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
         type="button"
         aria-label="Dismiss"
         onClick={() => onDismiss(toast.id)}
+        className="opacity-60 [.light_&]:opacity-100"
         style={{
           background: 'none',
           border: 'none',
           cursor: 'pointer',
           color: 'inherit',
-          opacity: 0.6,
           fontSize: '1rem',
           lineHeight: 1,
           padding: 0,

@@ -34,6 +34,7 @@ model User {
 
   createdTasks     Task[]          @relation("TaskCreator")
   updatedTasks     Task[]          @relation("TaskLastEditor")
+  reservedTasks    Task[]          @relation("TaskReserver")
   createdPhases    Phase[]         @relation("PhaseCreator")
   updatedPhases    Phase[]         @relation("PhaseLastEditor")
   createdDecisions Decision[]      @relation("DecisionCreator")
@@ -193,26 +194,33 @@ model Phase {
 }
 
 model Task {
-  id              String    @id @default(cuid())
-  projectId       String    @map("project_id")
-  phaseId         String    @map("phase_id")
-  title           String
-  description     String?
-  status          String    @default("todo")
-  priority        String    @default("medium")
-  assigneeId      String?   @map("assignee_id")
-  dueDate         DateTime? @map("due_date")
-  completionNotes String?   @map("completion_notes")
-  completedAt     DateTime? @map("completed_at")
-  createdByUserId String?   @map("created_by_user_id")
-  updatedByUserId String?   @map("updated_by_user_id")
-  createdAt       DateTime  @default(now()) @map("created_at")
-  updatedAt       DateTime  @updatedAt @map("updated_at")
+  id                String    @id @default(cuid())
+  projectId         String    @map("project_id")
+  phaseId           String    @map("phase_id")
+  title             String
+  description       String?
+  status            String    @default("todo")
+  priority          String    @default("medium")
+  assigneeId        String?   @map("assignee_id")
+  dueDate           DateTime? @map("due_date")
+  completionNotes   String?   @map("completion_notes")
+  completedAt       DateTime? @map("completed_at")
+  createdByUserId   String?   @map("created_by_user_id")
+  updatedByUserId   String?   @map("updated_by_user_id")
+  reservedAt        DateTime? @map("reserved_at")
+  reservedUntil     DateTime? @map("reserved_until")
+  reservedByLabel   String?   @map("reserved_by_label")
+  reservedByUserId  String?   @map("reserved_by_user_id")
+  reservedByTokenId String?   @map("reserved_by_token_id")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
 
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  phase     Phase   @relation(fields: [phaseId], references: [id], onDelete: Restrict)
-  createdBy User?   @relation("TaskCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
-  updatedBy User?   @relation("TaskLastEditor", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  project         Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  phase           Phase     @relation(fields: [phaseId], references: [id], onDelete: Restrict)
+  createdBy       User?     @relation("TaskCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy       User?     @relation("TaskLastEditor", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  reservedByUser  User?     @relation("TaskReserver", fields: [reservedByUserId], references: [id], onDelete: SetNull)
+  reservedByToken McpToken? @relation(fields: [reservedByTokenId], references: [id], onDelete: SetNull)
 
   @@map("tasks")
 }
@@ -319,6 +327,8 @@ model McpToken {
   revokedAt DateTime? @map("revoked_at")
 
   user User @relation(fields: [userId], references: [id])
+
+  reservedTasks Task[]
 
   @@map("mcp_tokens")
 }

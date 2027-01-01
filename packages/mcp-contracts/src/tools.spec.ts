@@ -9,6 +9,8 @@ import {
   GET_PROJECT_MEMORY_TOOL,
   CREATE_TASK_TOOL,
   UPDATE_TASK_STATUS_TOOL,
+  CLAIM_TASK_TOOL,
+  RELEASE_TASK_TOOL,
   CREATE_MEMORY_ENTRY_TOOL,
   PREPARE_TASK_CONTEXT_TOOL,
   PREPARE_PROJECT_SUMMARY_TOOL,
@@ -32,8 +34,8 @@ import { LEGACY_TITLE_REGEX, checkLegacyTitle } from './naming';
 
 describe('MCP_TOOLS', () => {
 
-  it('exports exactly 25 tools', () => {
-    expect(MCP_TOOLS).toHaveLength(25);
+  it('exports exactly 27 tools', () => {
+    expect(MCP_TOOLS).toHaveLength(27);
   });
 
   it('all tools have name, description and inputSchema', () => {
@@ -90,6 +92,15 @@ describe('write tools', () => {
     expect(UPDATE_TASK_STATUS_TOOL.name).toBe('update_task_status');
     expect(UPDATE_TASK_STATUS_TOOL.inputSchema.required).toContain('taskId');
     expect(UPDATE_TASK_STATUS_TOOL.inputSchema.required).toContain('status');
+  });
+
+  it.each([
+    ['claim_task', CLAIM_TASK_TOOL],
+    ['release_task', RELEASE_TASK_TOOL],
+  ])('%s requires taskId and agentLabel and is listed', (name, tool) => {
+    expect(tool.name).toBe(name);
+    expect(tool.inputSchema.required).toEqual(['taskId', 'agentLabel']);
+    expect(MCP_TOOLS).toContain(tool);
   });
 
   it('create_memory_entry requires projectId, type, title', () => {

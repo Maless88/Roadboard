@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { cookies } from 'next/headers';
 import {
-  login, logout, register, updateTaskStatus, deleteTask,
+  login, logout, register, updateTaskStatus, deleteTask, forceReleaseTask,
   createTask, createPhase, createDecision, createMemoryEntry, createProject, deleteProject,
   archiveProjectForMe, unarchiveProjectForMe,
   listProjectRepositories, createProjectRepository, deleteProjectRepository,
@@ -92,24 +92,9 @@ export async function logoutAction(): Promise<void> {
 export async function updateTaskStatusAction(
   taskId: string,
   status: string,
+  reservationSince: string | null,
   projectId: string,
-): Promise<void> {
-
-  const token = await getToken();
-
-  if (!token) {
-    redirect('/login');
-  }
-
-  await updateTaskStatus(token, taskId, status);
-  revalidatePath(`/projects/${projectId}`);
-}
-
-
-export async function deleteTaskAction(
-  taskId: string,
-  projectId: string,
-): Promise<{ error?: string }> {
+): Promise<{ error?: string; changed?: boolean }> {
 
   const token = await getToken();
 
@@ -117,14 +102,63 @@ export async function deleteTaskAction(
     return { error: 'Not authenticated' };
   }
 
+  let changed: boolean;
+
   try {
-    await deleteTask(token, taskId);
+    changed = (await updateTaskStatus(token, taskId, status, reservationSince)) === 'changed';
   } catch (e) {
     return { error: (e as Error).message };
   }
 
   revalidatePath(`/projects/${projectId}`);
-  return {};
+  return { changed };
+}
+
+
+export async function forceReleaseTaskAction(
+  taskId: string,
+  since: string,
+  projectId: string,
+): Promise<'freed' | 'changed' | 'failed'> {
+
+  const token = await getToken();
+
+  if (!token) {
+    return 'failed';
+  }
+
+  const result = await forceReleaseTask(token, taskId, since);
+
+  if (result !== 'failed') {
+    revalidatePath(`/projects/${projectId}`);
+  }
+
+  return result;
+}
+
+
+export async function deleteTaskAction(
+  taskId: string,
+  reservationSince: string | null,
+  projectId: string,
+): Promise<{ error?: string; changed?: boolean }> {
+
+  const token = await getToken();
+
+  if (!token) {
+    return { error: 'Not authenticated' };
+  }
+
+  let changed: boolean;
+
+  try {
+    changed = (await deleteTask(token, taskId, reservationSince)) === 'changed';
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+
+  revalidatePath(`/projects/${projectId}`);
+  return { changed };
 }
 
 

@@ -122,8 +122,11 @@ describe('GrantCheckGuard project resolution', () => {
 
   async function expectChecked(parts: RequestParts, project: string) {
 
-    await expect(guard.canActivate(makeContext(parts))).resolves.toBe(true);
+    const context = makeContext(parts);
+
+    await expect(guard.canActivate(context)).resolves.toBe(true);
     expect(checkedProjects(fetchMock)).toEqual([project]);
+    expect(context.switchToHttp().getRequest().checkedProjectId).toBe(project);
   }
 
 
@@ -307,8 +310,11 @@ describe('GrantCheckGuard project resolution', () => {
 
       fetchMock.mockResolvedValue({ ok: true, json: async () => ({ allowed: false }) });
 
-      await expect(guard.canActivate(makeContext({ params: { projectId: Y } }))).rejects.toBeInstanceOf(ForbiddenException);
+      const context = makeContext({ params: { projectId: Y } });
+
+      await expect(guard.canActivate(context)).rejects.toBeInstanceOf(ForbiddenException);
       expect(checkedProjects(fetchMock)).toEqual([Y]);
+      expect(context.switchToHttp().getRequest()).not.toHaveProperty('checkedProjectId');
     });
   });
 });
@@ -321,7 +327,7 @@ describe('controllers with bare :id grant routes declare @GrantResource', () => 
 
   // Bare-:id grant routes today. A change here must be deliberate: update it together with the
   // controllers, so a route the scan silently stops seeing fails the test.
-  const EXPECTED_BARE_ID_GRANT_ROUTES = 18;
+  const EXPECTED_BARE_ID_GRANT_ROUTES = 21;
   const MODULES = join(__dirname, '..', 'modules');
 
   function controllerFiles(dir: string): string[] {

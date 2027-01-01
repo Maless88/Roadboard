@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- Task reservations in core-api: an MCP token can reserve, renew and release a task for 24 hours, a project admin can free it, writes by another MCP token are refused while it lasts, task updates and deletes accept the reservation seen by the caller in `reservationSince`, closing the task frees it, and task reads return a `reservation` key; documented in docs/task-reservation.md
+- MCP tools `claim_task` and `release_task` for agents to reserve and release a task; reservation refusals are returned with their explanation and compact task reads include `reservation`
+- Web app: reserved tasks show the agent and the reservation details, a project admin can unlock them, and changing the status or deleting them asks for confirmation; if the reservation changed after the page was loaded, nothing is written and the page is updated
+
+### Changed
+- Web app: a failed or rejected task status change or delete shows a translated message; toast colours are readable in the light theme
+
+### Fixed
+- MCP tool `delete_task` sends its request without a JSON content type, since it has no body
+
 ## [0.16.0] - 2026-07-22
 
 ### Added

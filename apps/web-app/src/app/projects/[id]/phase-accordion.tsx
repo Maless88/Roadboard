@@ -24,10 +24,11 @@ interface PhaseAccordionProps {
   phase: Phase;
   tasks: Task[];
   projectId: string;
+  canUnlock: boolean;
 }
 
 
-export function PhaseAccordion({ phase, tasks, projectId }: PhaseAccordionProps) {
+export function PhaseAccordion({ phase, tasks, projectId, canUnlock }: PhaseAccordionProps) {
 
   const [open, setOpen] = useState(false);
   const dict = useDict();
@@ -68,7 +69,7 @@ export function PhaseAccordion({ phase, tasks, projectId }: PhaseAccordionProps)
       {open && tasks.length > 0 && (
         <div style={{ borderTop: '1px solid rgba(255,255,255,0.07)' }}>
           {tasks.map((task, i) => (
-            <TaskRow key={task.id} task={task} projectId={projectId} isLast={i === tasks.length - 1} />
+            <TaskRow key={task.id} task={task} projectId={projectId} canUnlock={canUnlock} isLast={i === tasks.length - 1} />
           ))}
         </div>
       )}

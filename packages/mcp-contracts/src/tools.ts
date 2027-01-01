@@ -161,6 +161,44 @@ export const UPDATE_TASK_STATUS_TOOL: McpToolDefinition = {
   },
 };
 
+export const CLAIM_TASK_TOOL: McpToolDefinition = {
+  name: 'claim_task',
+  description: 'Reserve a task to tell other agents you are working on it. Optional, status unchanged. A reservation lasts 24 hours; claim again with the same agentLabel to renew.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      taskId: {
+        type: 'string',
+        description: 'The task ID',
+      },
+      agentLabel: {
+        type: 'string',
+        description: 'Agent name and server, e.g. my-agent@my-server; always the same for the same agent',
+      },
+    },
+    required: ['taskId', 'agentLabel'],
+  },
+};
+
+export const RELEASE_TASK_TOOL: McpToolDefinition = {
+  name: 'release_task',
+  description: 'Release your reservation on a task. Optional, status unchanged. A reservation lasts 24 hours; claim again with the same agentLabel to renew.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      taskId: {
+        type: 'string',
+        description: 'The task ID',
+      },
+      agentLabel: {
+        type: 'string',
+        description: 'Agent name and server, e.g. my-agent@my-server; always the same for the same agent',
+      },
+    },
+    required: ['taskId', 'agentLabel'],
+  },
+};
+
 export const CREATE_MEMORY_ENTRY_TOOL: McpToolDefinition = {
   name: 'create_memory_entry',
   description: 'Create a new memory entry in a project',
@@ -672,6 +710,8 @@ export const MCP_TOOLS = [
   GET_PROJECT_MEMORY_TOOL,
   CREATE_TASK_TOOL,
   UPDATE_TASK_STATUS_TOOL,
+  CLAIM_TASK_TOOL,
+  RELEASE_TASK_TOOL,
   CREATE_MEMORY_ENTRY_TOOL,
   PREPARE_TASK_CONTEXT_TOOL,
   PREPARE_PROJECT_SUMMARY_TOOL,

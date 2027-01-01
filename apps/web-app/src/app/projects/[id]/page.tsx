@@ -18,6 +18,7 @@ import {
   getDashboardSnapshot,
   validateSession,
   listProjectRepositories,
+  isProjectAdmin,
 } from '@/lib/api';
 import { computeEffectiveContributors } from './contributors-effective';
 import type { Dictionary } from '@/lib/i18n';
@@ -295,8 +296,8 @@ export default async function ProjectDetailPage({ params, searchParams }: Props)
       <main className="mx-auto max-w-5xl px-8 py-6">
         <TabNav activeTab={tab} isOwner={isOwner} />
 
-        {tab === 'tasks' && <TasksTab token={token} projectId={id} dict={dict} />}
-        {tab === 'phases' && <PhasesTab token={token} projectId={id} dict={dict} />}
+        {tab === 'tasks' && <TasksTab token={token} projectId={id} userId={session.userId} dict={dict} />}
+        {tab === 'phases' && <PhasesTab token={token} projectId={id} userId={session.userId} dict={dict} />}
         {tab === 'decisions' && <DecisionsTab token={token} projectId={id} dict={dict} />}
         {tab === 'memory' && <MemoryTab token={token} projectId={id} q={q} dict={dict} />}
         {tab === 'codeflow' && <CodeflowTab token={token} projectId={id} activeView={cf} dict={dict} />}
@@ -333,7 +334,7 @@ export default async function ProjectDetailPage({ params, searchParams }: Props)
 }
 
 
-async function TasksTab({ token, projectId, dict }: { token: string; projectId: string; dict: Dictionary }) {
+async function TasksTab({ token, projectId, userId, dict }: { token: string; projectId: string; userId: string; dict: Dictionary }) {
 
   // Cap SSR payload — full listing is rarely useful and pages with 100+
   // tasks were rendering 400+ KB of HTML per tab navigation. Show the
@@ -343,6 +344,9 @@ async function TasksTab({ token, projectId, dict }: { token: string; projectId: 
     countTasks(token, projectId),
     listPhases(token, projectId),
   ]);
+
+  // Only decides whether the unlock button is shown; core-api checks the permission itself.
+  const canUnlock = tasks.some((t) => t.reservation) && await isProjectAdmin(token, projectId, userId);
 
   const phaseMap = new Map(phases.map((p) => [p.id, p]));
 
@@ -374,7 +378,7 @@ async function TasksTab({ token, projectId, dict }: { token: string; projectId: 
       {byPhase.map(({ phase, tasks: phaseTasks }) => (
         <div key={phase.id}>
           <p className="text-xs text-gray-500 uppercase tracking-wider mb-2">{phase.title}</p>
-          <TaskList tasks={phaseTasks} projectId={projectId} />
+          <TaskList tasks={phaseTasks} projectId={projectId} canUnlock={canUnlock} />
         </div>
       ))}
 
@@ -383,7 +387,7 @@ async function TasksTab({ token, projectId, dict }: { token: string; projectId: 
           {byPhase.length > 0 && (
             <p className="text-xs text-gray-500 uppercase tracking-wider mb-2">{dict.project.unassigned}</p>
           )}
-          <TaskList tasks={unassigned} projectId={projectId} />
+          <TaskList tasks={unassigned} projectId={projectId} canUnlock={canUnlock} />
         </div>
       )}
     </div>
@@ -391,13 +395,15 @@ async function TasksTab({ token, projectId, dict }: { token: string; projectId: 
 }
 
 
-async function PhasesTab({ token, projectId, dict }: { token: string; projectId: string; dict: Dictionary }) {
+async function PhasesTab({ token, projectId, userId, dict }: { token: string; projectId: string; userId: string; dict: Dictionary }) {
 
   const [phases, tasks, decisions] = await Promise.all([
     listPhases(token, projectId),
     listTasks(token, projectId),
     listDecisions(token, projectId),
   ]);
+
+  const canUnlock = tasks.some((t) => t.phaseId && t.reservation) && await isProjectAdmin(token, projectId, userId);
 
   const tasksByPhase = tasks.reduce<Record<string, Task[]>>((acc, task) => {
     if (task.phaseId) {
@@ -424,6 +430,7 @@ async function PhasesTab({ token, projectId, dict }: { token: string; projectId:
           phase={phase}
           tasks={tasksByPhase[phase.id] ?? []}
           projectId={projectId}
+          canUnlock={canUnlock}
         />
       ))}
     </div>
@@ -523,12 +530,12 @@ async function MemoryTab({ token, projectId, q, dict }: { token: string; project
 }
 
 
-function TaskList({ tasks, projectId }: { tasks: Task[]; projectId: string }) {
+function TaskList({ tasks, projectId, canUnlock }: { tasks: Task[]; projectId: string; canUnlock: boolean }) {
 
   return (
     <div className="rounded-xl overflow-hidden" style={{ border: '1px solid rgba(255,255,255,0.07)' }}>
       {tasks.map((task, i) => (
-        <TaskRow key={task.id} task={task} projectId={projectId} isLast={i === tasks.length - 1} />
+        <TaskRow key={task.id} task={task} projectId={projectId} canUnlock={canUnlock} isLast={i === tasks.length - 1} />
       ))}
     </div>
   );

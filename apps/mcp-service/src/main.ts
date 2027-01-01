@@ -233,6 +233,30 @@ const TOOLS = [
     },
   },
   {
+    name: "claim_task",
+    description: "Reserve a task to tell other agents you are working on it. Optional, status unchanged. A reservation lasts 24 hours; claim again with the same agentLabel to renew.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        taskId: { type: "string", description: "The task ID" },
+        agentLabel: { type: "string", description: "Agent name and server, e.g. my-agent@my-server; always the same for the same agent" },
+      },
+      required: ["taskId", "agentLabel"],
+    },
+  },
+  {
+    name: "release_task",
+    description: "Release your reservation on a task. Optional, status unchanged. A reservation lasts 24 hours; claim again with the same agentLabel to renew.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        taskId: { type: "string", description: "The task ID" },
+        agentLabel: { type: "string", description: "Agent name and server, e.g. my-agent@my-server; always the same for the same agent" },
+      },
+      required: ["taskId", "agentLabel"],
+    },
+  },
+  {
     name: "update_task",
     description: "Update fields of an existing task (title, description, priority, phase, assignee, due date). Use update_task_status to change status.",
     inputSchema: {
@@ -967,6 +991,8 @@ const TOOL_PROFILE_NAMES: Record<ToolProfile, readonly string[]> = {
     "list_phases",
     "create_task",
     "update_task_status",
+    "claim_task",
+    "release_task",
     "update_task",
     "create_phase",
     "update_phase",
@@ -1055,6 +1081,8 @@ const TOOL_REQUIRED_SCOPES: Record<string, string> = {
   create_task: "task.write",
   update_task: "task.write",
   update_task_status: "task.write",
+  claim_task: "task.write",
+  release_task: "task.write",
   delete_task: "task.write",
   create_phase: "project.write",
   update_phase: "project.write",
@@ -1197,6 +1225,7 @@ function compactTask(task: Record<string, unknown>): Record<string, unknown> {
     dueDate: task.dueDate,
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
+    reservation: task.reservation,
   };
 }
 
@@ -1239,6 +1268,7 @@ function compactRelatedTask(task: Record<string, unknown>): Record<string, unkno
     id: task.id,
     title: task.title,
     status: task.status,
+    reservation: task.reservation,
   };
 }
 
@@ -1697,6 +1727,21 @@ export async function handleToolCall(
         args.status as string,
         args.completionReport as string | undefined,
       );
+      return jsonResponse(result);
+    }
+
+    case "claim_task":
+    case "release_task": {
+      const taskId = args.taskId as string;
+      const agentLabel = args.agentLabel;
+
+      if (typeof agentLabel !== "string" || !agentLabel.trim()) {
+        throw new Error(`${name} requires agentLabel: your agent name and server, e.g. my-agent@my-server, always the same for the same agent`);
+      }
+
+      const result = name === "claim_task"
+        ? await client.claimTask(taskId, agentLabel)
+        : await client.releaseTask(taskId, agentLabel);
       return jsonResponse(result);
     }
 

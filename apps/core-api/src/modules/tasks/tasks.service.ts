@@ -1,5 +1,12 @@
-import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaClient } from '@roadboard/database';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma, PrismaClient } from '@roadboard/database';
 import { TaskStatus } from '@roadboard/domain';
 import type { AuthUser } from '../../common/auth-user';
 import { AuditService } from '../audit/audit.service';
@@ -36,10 +43,107 @@ export interface PaginatedTasks<T> {
 }
 
 
-const AUTHOR_INCLUDE = {
-  createdBy: { select: { id: true, username: true, displayName: true } },
-  updatedBy: { select: { id: true, username: true, displayName: true } },
+const USER_SELECT = { select: { id: true, username: true, displayName: true } } as const;
+
+
+const RESERVATION_RELATIONS = {
+  reservedByUser: USER_SELECT,
+  reservedByToken: { select: { name: true } },
 } as const;
+
+
+const TASK_INCLUDE = {
+  createdBy: USER_SELECT,
+  updatedBy: USER_SELECT,
+  ...RESERVATION_RELATIONS,
+} as const;
+
+
+const RESERVATION_MS = 24 * 60 * 60 * 1000;
+
+
+const NO_RESERVATION = {
+  reservedAt: null,
+  reservedUntil: null,
+  reservedByLabel: null,
+  reservedByUserId: null,
+  reservedByTokenId: null,
+} as const;
+
+
+type ReservableTask = Prisma.TaskGetPayload<{ include: typeof RESERVATION_RELATIONS }>;
+
+
+type ReservationColumns = Pick<ReservableTask, keyof typeof NO_RESERVATION | keyof typeof RESERVATION_RELATIONS>;
+
+
+// The only way a task leaves this service: replaces the raw columns with the public `reservation`.
+function withReservation<T extends object>(row: T & Partial<ReservationColumns>, now = new Date()) {
+
+  const {
+    reservedAt,
+    reservedUntil,
+    reservedByLabel,
+    reservedByUserId,
+    reservedByTokenId,
+    reservedByUser,
+    reservedByToken,
+    ...task
+  } = row;
+
+  const reservation = reservedUntil && reservedUntil > now
+    ? {
+        agentLabel: reservedByLabel,
+        tokenName: reservedByToken?.name ?? null,
+        user: reservedByUser ?? null,
+        since: reservedAt,
+        until: reservedUntil,
+      }
+    : null;
+
+  return { ...task, reservation };
+}
+
+
+// The `since` the caller has seen: null when it saw the task free, undefined when it does not say.
+type SeenSince = Date | null | undefined;
+
+
+type Reservation = NonNullable<ReturnType<typeof withReservation>['reservation']>;
+
+
+function taskReserved(id: string, reservation: Reservation): ConflictException {
+
+  const { agentLabel, tokenName, until } = reservation;
+
+  return new ConflictException({
+    error: 'TASK_RESERVED',
+    message: `Task ${id} is reserved by ${agentLabel} (token ${tokenName ?? 'deleted'}) until ${until.toISOString()}.`,
+    details: reservation,
+  });
+}
+
+
+function isHolder(task: ReservableTask, tokenId: string, agentLabel: string): boolean {
+
+  return task.reservedByTokenId === tokenId && task.reservedByLabel === agentLabel;
+}
+
+
+function isClosed(status?: string): boolean {
+
+  return status === TaskStatus.DONE || status === TaskStatus.CANCELLED;
+}
+
+
+function requireMcpToken(user: AuthUser): string {
+
+  if (user.source !== 'mcp' || !user.mcpTokenId) {
+    throw new ForbiddenException('This action requires an MCP token');
+  }
+
+  return user.mcpTokenId;
+}
 
 
 @Injectable()
@@ -64,19 +168,24 @@ export class TasksService {
     }
 
     const task = existing
-      ? await this.prisma.task.update({
-          where: { id: existing.id },
-          data: {
-            phaseId: dto.phaseId,
-            title: dto.title,
-            description: dto.description,
-            status: dto.status,
-            priority: dto.priority,
-            assigneeId: dto.assigneeId,
-            dueDate: dto.dueDate,
-            updatedByUserId: user.userId,
-          },
-          include: AUTHOR_INCLUDE,
+      ? await this.prisma.$transaction(async (tx) => {
+          await this.lockForWrite(tx, existing.id, dto.projectId, undefined, user);
+
+          return tx.task.update({
+            where: { id: existing.id },
+            data: {
+              phaseId: dto.phaseId,
+              title: dto.title,
+              description: dto.description,
+              status: dto.status,
+              priority: dto.priority,
+              assigneeId: dto.assigneeId,
+              dueDate: dto.dueDate,
+              updatedByUserId: user.userId,
+              ...(isClosed(dto.status) ? NO_RESERVATION : {}),
+            },
+            include: TASK_INCLUDE,
+          });
         })
       : await this.prisma.task.create({
           data: {
@@ -92,7 +201,7 @@ export class TasksService {
             createdByUserId: user.userId,
             updatedByUserId: user.userId,
           },
-          include: AUTHOR_INCLUDE,
+          include: TASK_INCLUDE,
         });
 
     await this.audit.recordForUser(
@@ -107,7 +216,7 @@ export class TasksService {
     await this.recomputePhaseStatus(task.phaseId);
     await this.recomputeProjectStatus(task.projectId);
 
-    return task;
+    return withReservation(task);
   }
 
 
@@ -142,14 +251,20 @@ export class TasksService {
 
     if (useSelect) {
       const chosen = explicit ?? TASK_COMPACT_FIELDS;
-      const select: Record<string, true> = { id: true };
+      const select: Record<string, unknown> = {
+        id: true,
+        reservedAt: true,
+        reservedUntil: true,
+        reservedByLabel: true,
+        ...RESERVATION_RELATIONS,
+      };
 
       for (const f of chosen) {
         select[f] = true;
       }
       baseArgs.select = select;
     } else {
-      baseArgs.include = AUTHOR_INCLUDE;
+      baseArgs.include = TASK_INCLUDE;
     }
 
     if (isPaginated) {
@@ -162,7 +277,7 @@ export class TasksService {
 
       const items = (await this.prisma.task.findMany(args as never)) as Array<{ id: string }>;
       const hasMore = items.length > limit;
-      const page = hasMore ? items.slice(0, limit) : items;
+      const page = (hasMore ? items.slice(0, limit) : items).map((item) => withReservation(item));
       const nextCursor = hasMore ? page[page.length - 1].id : null;
       return { items: page, nextCursor } satisfies PaginatedTasks<unknown>;
     }
@@ -170,7 +285,10 @@ export class TasksService {
     if (filters.take) {
       baseArgs.take = filters.take;
     }
-    return this.prisma.task.findMany(baseArgs as never);
+
+    const tasks = await this.prisma.task.findMany(baseArgs as never);
+
+    return tasks.map((task) => withReservation(task));
   }
 
 
@@ -208,40 +326,45 @@ export class TasksService {
 
     const task = await this.prisma.task.findUnique({
       where: { id },
-      include: AUTHOR_INCLUDE,
+      include: TASK_INCLUDE,
     });
 
     if (!task) {
       throw new NotFoundException(`Task ${id} not found`);
     }
 
-    return task;
+    return withReservation(task);
   }
 
 
-  async update(id: string, dto: UpdateTaskDto, user: AuthUser) {
+  async update(id: string, projectId: string, dto: UpdateTaskDto, user: AuthUser) {
 
-    const existing = await this.findOne(id);
+    const { existing, task } = await this.prisma.$transaction(async (tx) => {
+      const existing = await this.lockForWrite(tx, id, projectId, dto.reservationSince, user);
+      const isCompleting = dto.status === TaskStatus.DONE && existing.status !== TaskStatus.DONE;
 
-    const isClosing = dto.status === TaskStatus.DONE && existing.status !== TaskStatus.DONE;
-    const statusChanged = dto.status !== undefined && dto.status !== existing.status;
+      const task = await tx.task.update({
+        where: { id },
+        data: {
+          phaseId: dto.phaseId,
+          title: dto.title,
+          description: dto.description,
+          status: dto.status,
+          priority: dto.priority,
+          assigneeId: dto.assigneeId,
+          dueDate: dto.dueDate,
+          completionNotes: dto.completionNotes,
+          completedAt: isCompleting ? new Date() : undefined,
+          updatedByUserId: user.userId,
+          ...(isClosed(dto.status) ? NO_RESERVATION : {}),
+        },
+        include: TASK_INCLUDE,
+      });
 
-    const task = await this.prisma.task.update({
-      where: { id },
-      data: {
-        phaseId: dto.phaseId,
-        title: dto.title,
-        description: dto.description,
-        status: dto.status,
-        priority: dto.priority,
-        assigneeId: dto.assigneeId,
-        dueDate: dto.dueDate,
-        completionNotes: dto.completionNotes,
-        completedAt: isClosing ? new Date() : undefined,
-        updatedByUserId: user.userId,
-      },
-      include: AUTHOR_INCLUDE,
+      return { existing, task };
     });
+
+    const statusChanged = dto.status !== undefined && dto.status !== existing.status;
 
     if (statusChanged) {
       await this.audit.recordForUser(user, 'task.status_changed', 'task', task.id, task.projectId, {
@@ -264,15 +387,19 @@ export class TasksService {
 
     await this.recomputeProjectStatus(task.projectId);
 
-    return task;
+    return withReservation(task);
   }
 
 
-  async delete(id: string, user: AuthUser) {
+  async delete(id: string, projectId: string, reservationSince: SeenSince, user: AuthUser) {
 
-    const task = await this.findOne(id);
+    const task = await this.prisma.$transaction(async (tx) => {
+      const existing = await this.lockForWrite(tx, id, projectId, reservationSince, user);
 
-    await this.prisma.task.delete({ where: { id } });
+      await tx.task.delete({ where: { id } });
+
+      return existing;
+    });
 
     await this.audit.recordForUser(user, 'task.deleted', 'task', task.id, task.projectId, {
       title: task.title,
@@ -280,6 +407,141 @@ export class TasksService {
 
     await this.recomputePhaseStatus(task.phaseId);
     await this.recomputeProjectStatus(task.projectId);
+  }
+
+
+  async reserve(id: string, projectId: string, agentLabel: string, user: AuthUser) {
+
+    const tokenId = requireMcpToken(user);
+
+    const { task, alreadyOwned, reservation } = await this.prisma.$transaction(async (tx) => {
+      const { task, now, reservation: current } = await this.lockTask(tx, id, projectId);
+
+      if (isClosed(task.status)) {
+        throw new ConflictException({ error: 'TASK_CLOSED', message: `Task ${id} is ${task.status}.` });
+      }
+
+      if (current && !isHolder(task, tokenId, agentLabel)) {
+        throw taskReserved(id, current);
+      }
+
+      const reservedUntil = new Date(now.getTime() + RESERVATION_MS);
+      const updated = await tx.task.update({
+        where: { id },
+        data: current
+          ? { reservedUntil }
+          : {
+              reservedAt: now,
+              reservedUntil,
+              reservedByLabel: agentLabel,
+              reservedByUserId: user.userId,
+              reservedByTokenId: tokenId,
+            },
+        include: RESERVATION_RELATIONS,
+      });
+
+      return { task, alreadyOwned: current !== null, reservation: withReservation(updated, now).reservation };
+    });
+
+    await this.audit.recordForUser(user, 'task.reserved', 'task', id, task.projectId, {
+      agentLabel,
+      until: reservation?.until.toISOString(),
+      renewed: alreadyOwned,
+    });
+
+    return { taskId: id, alreadyOwned, reservation };
+  }
+
+
+  async release(id: string, projectId: string, agentLabel: string, user: AuthUser): Promise<void> {
+
+    const tokenId = requireMcpToken(user);
+
+    await this.freeTask(id, projectId, (task) => isHolder(task, tokenId, agentLabel));
+
+    await this.audit.recordForUser(user, 'task.released', 'task', id, projectId, { agentLabel });
+  }
+
+
+  async forceRelease(id: string, projectId: string, since: Date, user: AuthUser): Promise<void> {
+
+    const reservation = await this.freeTask(
+      id,
+      projectId,
+      (task) => task.reservedAt?.getTime() === since.getTime(),
+    );
+
+    await this.audit.recordForUser(user, 'task.reservation_forced', 'task', id, projectId, {
+      agentLabel: reservation.agentLabel,
+      tokenName: reservation.tokenName,
+      since: since.toISOString(),
+    });
+  }
+
+
+  private async freeTask(id: string, projectId: string, isAllowed: (task: ReservableTask) => boolean) {
+
+    return this.prisma.$transaction(async (tx) => {
+      const { task, reservation } = await this.lockTask(tx, id, projectId);
+
+      if (!reservation) {
+        throw new ConflictException({ error: 'TASK_NOT_RESERVED', message: `Task ${id} is not reserved.` });
+      }
+
+      if (!isAllowed(task)) {
+        throw taskReserved(id, reservation);
+      }
+
+      await tx.task.update({ where: { id }, data: NO_RESERVATION });
+
+      return reservation;
+    });
+  }
+
+
+  // Writes carry no label, so the holder is recognised by its token only.
+  private async lockForWrite(
+    tx: Prisma.TransactionClient,
+    id: string,
+    projectId: string,
+    reservationSince: SeenSince,
+    user: AuthUser,
+  ) {
+
+    const { task, reservation } = await this.lockTask(tx, id, projectId);
+
+    if (reservation && user.source === 'mcp' && task.reservedByTokenId !== user.mcpTokenId) {
+      throw taskReserved(id, reservation);
+    }
+
+    if (
+      reservation
+      && reservationSince !== undefined
+      && reservation.since?.getTime() !== reservationSince?.getTime()
+    ) {
+      throw taskReserved(id, reservation);
+    }
+
+    return task;
+  }
+
+
+  // The clock and the row are read after the lock: a request that waited must not decide on stale values.
+  private async lockTask(tx: Prisma.TransactionClient, id: string, projectId: string) {
+
+    const [locked] = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM tasks WHERE id = ${id} AND project_id = ${projectId} FOR UPDATE`;
+
+    const now = new Date();
+    const task = locked
+      ? await tx.task.findUnique({ where: { id }, include: RESERVATION_RELATIONS })
+      : null;
+
+    if (!task) {
+      throw new NotFoundException(`Task ${id} not found`);
+    }
+
+    return { task, now, reservation: withReservation(task, now).reservation };
   }
 
 

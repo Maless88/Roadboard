@@ -19,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 
 const MCP_URL = process.env.NEXT_PUBLIC_MCP_URL ?? '<YOUR_MCP_URL>';
-const TOOL_COUNT = 50;
+const TOOL_COUNT = 52;
 
 
 function CodeBlock({ code, lang = 'json' }: { code: string; lang?: string }) {
@@ -115,6 +115,8 @@ function buildTools(dict: Dictionary): { name: string; desc: string; category: '
     { name: 'create_task', desc: get('create_task'), category: 'write' },
     { name: 'update_task', desc: get('update_task'), category: 'write' },
     { name: 'update_task_status', desc: get('update_task_status'), category: 'write' },
+    { name: 'claim_task', desc: get('claim_task'), category: 'write' },
+    { name: 'release_task', desc: get('release_task'), category: 'write' },
     { name: 'create_memory_entry', desc: get('create_memory_entry'), category: 'write' },
     { name: 'create_decision', desc: get('create_decision'), category: 'write' },
     { name: 'update_decision', desc: get('update_decision'), category: 'write' },
