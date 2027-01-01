@@ -3,6 +3,7 @@ import { PrismaClient } from '@roadboard/database';
 import { GrantSubjectType, GrantType, ProjectStatus } from '@roadboard/domain';
 import { isInheritableByTeamMember } from '@roadboard/grants';
 import { optionalEnv } from '@roadboard/config';
+import { assertActiveMember, assertProjectGrant } from '../../common/access-checks';
 import type { AuthUser } from '../../common/auth-user';
 import { AuditService } from '../audit/audit.service';
 import { CreateProjectDto } from './create-project.dto';
@@ -79,6 +80,11 @@ export class ProjectsService {
       ? await this.prisma.project.findUnique({ where: { id: dto.id } })
       : null;
 
+    // The permission check comes first.
+    if (existing && user) {
+      await assertProjectGrant(user.userId, existing.id, GrantType.PROJECT_WRITE);
+    }
+
     if (existing && existing.ownerTeamId !== ownerTeamId) {
       throw new ConflictException(
         `Project ${dto.id} already exists under a different owner team`,
@@ -86,14 +92,22 @@ export class ProjectsService {
     }
 
     if (existing) {
+      // The row must still be the one that was checked.
       const updated = await this.prisma.project.update({
-        where: { id: existing.id },
+        where: { id: existing.id, createdAt: existing.createdAt },
         data: {
           name: dto.name,
           slug: dto.slug,
           description: dto.description,
           status: dto.status,
         },
+      }).catch((error: unknown) => {
+
+        if ((error as { code?: unknown } | null)?.code === 'P2025') {
+          throw new ConflictException('Project changed during the request');
+        }
+
+        throw error;
       });
 
       if (user) {
@@ -106,6 +120,10 @@ export class ProjectsService {
       }
 
       return updated;
+    }
+
+    if (user) {
+      await assertActiveMember(this.prisma, ownerTeamId, user.userId);
     }
 
     const project = await this.prisma.project.create({
@@ -310,11 +328,17 @@ export class ProjectsService {
 
     const current = await this.findOne(id);
 
+    const ownerTeamId = dto.ownerTeamId === current.ownerTeamId ? undefined : dto.ownerTeamId;
+
+    if (user && ownerTeamId !== undefined) {
+      await assertActiveMember(this.prisma, ownerTeamId, user.userId);
+    }
+
     const data: Record<string, unknown> = {
       name: dto.name,
       slug: dto.slug,
       description: dto.description,
-      ownerTeamId: dto.ownerTeamId,
+      ownerTeamId,
       status: dto.status,
     };
 
@@ -351,7 +375,7 @@ export class ProjectsService {
         const before = (current as Record<string, unknown>)[key];
         const after = (updated as Record<string, unknown>)[key];
 
-        if (dto[key as keyof UpdateProjectDto] !== undefined && before !== after) {
+        if (data[key] !== undefined && before !== after) {
           changedFields[key] = { from: before ?? null, to: after ?? null };
         }
       }
