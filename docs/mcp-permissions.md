@@ -70,7 +70,7 @@ Grants are checked **per-project** — a token owner may have `memory.write` on 
 
 ### Where the check happens
 
-`apps/core-api/src/common/grant-check.guard.ts` — `GrantCheckGuard` calls the `auth-access` service at `/grants/check` with the `(subjectId, projectId, grantType)` tuple and rejects the request if `allowed` is `false`.
+`apps/core-api/src/common/grant-check.guard.ts` — `GrantCheckGuard` calls the `auth-access` service at `/grants/check` with the `(subjectId, projectId, grantType)` tuple and rejects the request if `allowed` is `false`. It forwards the caller's `Authorization` header (session or MCP token): `/grants/check` answers only about the user that credential belongs to, and returns 403 for any other subject.
 
 The `projectId` is resolved from the request body, query string, route params, or — for resource-level routes like `PATCH /tasks/:id` — via a database lookup on the task/phase record.
 
@@ -149,6 +149,7 @@ AI agent → mcp-service (stdio/HTTP)
 4. GrantCheckGuard reads @RequireGrant() decorator
 5. resolveProjectId() finds the projectId for this request
 6. HTTP GET auth-access /grants/check?subjectId=...&projectId=...&grantType=...
+   with the caller's Authorization header; subjectId must be the caller
        → 403 "Insufficient permissions" if no matching ProjectGrant
     │
     ▼
@@ -206,7 +207,7 @@ INSERT INTO "ProjectGrant" ("id", "projectId", "subjectType", "subjectId", "gran
 VALUES (gen_random_uuid(), '<projectId>', 'user', '<userId>', 'PROJECT_ADMIN', '<adminUserId>', now());
 ```
 
-Alternatively, use the API or Prisma Studio (`pnpm --filter @roadboard/database db:studio`).
+Alternatively, use Prisma Studio (`pnpm --filter @roadboard/database db:studio`) or the API: `POST /grants` needs a session (an MCP token is not accepted) of the project owner or of a user with `project.admin` on the project.
 
 ---
 

@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+- auth-access: every route has an explicit access rule, and a test requires a declared rule for each registered route
+- Teams: the creator becomes an active admin of the team in the same step as the creation
+- Teams: membership changes and invites keep at least one active admin in the team
+- Teams: invite links are shown to team admins only
+- Teams: inviting an address again with another role asks to revoke the first invite
+- Teams: deleting a team also removes its project grants
+- Project collaborators are managed by the project owner or by a project admin
+- Account status is changed only by an administrator, and is applied at sign-in and on sessions
+- auth-access, core-api and web-app must be released together
+
+### Fixed
+- Team deletion works for a team with members, and is refused while the team owns projects or agents
+- Settings: the key list shows an error when a revocation fails, and keeps the key
+- Team invites can be created, revoked and accepted from the web pages
+
 ## [0.16.0] - 2026-07-22
 
 ### Added

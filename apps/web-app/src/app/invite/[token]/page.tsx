@@ -50,7 +50,6 @@ export default async function InvitePage({ params }: Props) {
           <InviteBody
             invite={invite}
             session={session}
-            sessionToken={sessionToken}
             dict={dict}
           />
         )}
@@ -63,12 +62,10 @@ export default async function InvitePage({ params }: Props) {
 function InviteBody({
   invite,
   session,
-  sessionToken,
   dict,
 }: {
   invite: TeamInviteWithTeam;
   session: SessionInfo | null;
-  sessionToken: string | null;
   dict: Awaited<ReturnType<typeof getDict>>;
 }) {
 
@@ -98,7 +95,7 @@ function InviteBody({
 
   const teamName = invite.team?.name ?? '';
 
-  if (!session || !sessionToken) {
+  if (!session) {
     const loginUrl = `/login?invite=${encodeURIComponent(invite.token)}&email=${encodeURIComponent(invite.email)}`;
 
     return (
@@ -149,7 +146,7 @@ function InviteBody({
       <p className="text-xs mt-2" style={{ color: 'var(--text-faint)' }}>
         {dict.invites.page.forEmail(invite.email)}
       </p>
-      <AcceptInviteAction inviteToken={invite.token} sessionToken={sessionToken} />
+      <AcceptInviteAction inviteToken={invite.token} />
     </>
   );
 }

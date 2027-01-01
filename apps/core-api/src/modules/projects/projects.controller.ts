@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   Inject,
   Param,
   Patch,
@@ -32,9 +33,13 @@ export class ProjectsController {
 
   @RequireGrant(GrantType.PROJECT_WRITE)
   @Post()
-  create(@Body() dto: CreateProjectDto, @CurrentUser() user: AuthUser) {
+  create(
+    @Body() dto: CreateProjectDto,
+    @CurrentUser() user: AuthUser,
+    @Headers('authorization') authorization: string,
+  ) {
 
-    return this.projectsService.create(dto, user);
+    return this.projectsService.create(dto, user, authorization);
   }
 
 

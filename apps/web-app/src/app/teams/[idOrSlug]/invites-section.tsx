@@ -3,15 +3,11 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useDict } from '@/lib/i18n/locale-context';
-import {
-  createTeamInvite,
-  revokeTeamInvite,
-  type TeamInvite,
-} from '@/lib/api';
+import { createTeamInviteAction, revokeTeamInviteAction } from '@/app/settings/actions';
+import type { TeamInvite } from '@/lib/api';
 
 
 type Props = {
-  token: string;
   teamId: string;
   invites: TeamInvite[];
   isAdmin: boolean;
@@ -34,7 +30,7 @@ function daysUntil(date: string): number {
 }
 
 
-export function InvitesSection({ token, teamId, invites, isAdmin, origin }: Props) {
+export function InvitesSection({ teamId, invites, isAdmin, origin }: Props) {
 
   const dict = useDict();
   const router = useRouter();
@@ -59,7 +55,13 @@ export function InvitesSection({ token, teamId, invites, isAdmin, origin }: Prop
     setError(null);
 
     try {
-      await createTeamInvite(token, teamId, { email, role });
+      const result = await createTeamInviteAction(teamId, { email, role });
+
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+
       setEmail('');
       startTransition(() => router.refresh());
     } catch (err) {
@@ -72,8 +74,16 @@ export function InvitesSection({ token, teamId, invites, isAdmin, origin }: Prop
 
     if (!window.confirm(dict.invites.confirmRevoke)) return;
 
+    setError(null);
+
     try {
-      await revokeTeamInvite(token, inviteId);
+      const result = await revokeTeamInviteAction(inviteId);
+
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+
       startTransition(() => router.refresh());
     } catch (err) {
       setError((err as Error).message);
@@ -134,7 +144,7 @@ export function InvitesSection({ token, teamId, invites, isAdmin, origin }: Prop
                   <span className={`text-xs px-2 py-0.5 rounded border ${cls}`}>
                     {statusLabel}
                   </span>
-                  {inv.status === 'pending' && (
+                  {isAdmin && inv.status === 'pending' && (
                     <>
                       <button
                         type="button"
@@ -144,16 +154,14 @@ export function InvitesSection({ token, teamId, invites, isAdmin, origin }: Prop
                       >
                         {copiedId === inv.id ? dict.invites.copied : dict.invites.copyLink}
                       </button>
-                      {isAdmin && (
-                        <button
-                          type="button"
-                          onClick={() => handleRevoke(inv.id)}
-                          className="text-xs px-2 py-1 rounded transition-colors"
-                          style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.2)' }}
-                        >
-                          {dict.invites.revoke}
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleRevoke(inv.id)}
+                        className="text-xs px-2 py-1 rounded transition-colors"
+                        style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.2)' }}
+                      >
+                        {dict.invites.revoke}
+                      </button>
                     </>
                   )}
                 </div>

@@ -93,7 +93,6 @@ describe('auth-access Integration', () => {
   let token: string;
   let userId: string;
   let teamId: string;
-  let membershipId: string;
   let grantId: string;
   let mcpTokenId: string;
   let mcpTokenRaw: string;
@@ -106,12 +105,19 @@ describe('auth-access Integration', () => {
 
     if (!token) return;
 
+    // The logout tests end the session, and the clean-up routes need one.
+    const loginRes = await fetch(`${AUTH_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: TEST_USERNAME, password: TEST_PASSWORD }),
+    }).catch(() => null);
+
+    if (!loginRes?.ok) return;
+
+    token = ((await loginRes.json()) as LoginResponse).token;
+
     if (grantId) {
       await fetch(`${AUTH_URL}/grants/${grantId}`, { method: 'DELETE', headers: bearerHeader(token) }).catch(() => null);
-    }
-
-    if (membershipId) {
-      await fetch(`${AUTH_URL}/memberships/${membershipId}`, { method: 'DELETE', headers: bearerHeader(token) }).catch(() => null);
     }
 
     if (teamId) {
@@ -276,28 +282,7 @@ describe('auth-access Integration', () => {
 
   describe('Memberships', () => {
 
-    it('should add a membership to the team', async () => {
-
-      const res = await fetch(`${AUTH_URL}/memberships`, {
-        method: 'POST',
-        headers: authHeaders(token),
-        body: JSON.stringify({ teamId, userId, role: 'admin' }),
-      });
-
-      expect(res.status).toBe(201);
-
-      const data = (await res.json()) as Membership;
-
-      expect(data.id).toBeDefined();
-      expect(data.teamId).toBe(teamId);
-      expect(data.userId).toBe(userId);
-      expect(data.role).toBe('admin');
-
-      membershipId = data.id;
-    });
-
-
-    it('should list memberships for the team', async () => {
+    it('should list the creator as the active admin of the team', async () => {
 
       const res = await fetch(`${AUTH_URL}/memberships?teamId=${teamId}`, {
         headers: authHeaders(token),
@@ -307,8 +292,8 @@ describe('auth-access Integration', () => {
 
       const data = (await res.json()) as Membership[];
 
-      expect(Array.isArray(data)).toBe(true);
-      expect(data.some((m) => m.id === membershipId)).toBe(true);
+      expect(data).toHaveLength(1);
+      expect(data[0]).toMatchObject({ teamId, userId, role: 'admin', status: 'active' });
     });
   });
 
@@ -369,8 +354,8 @@ describe('auth-access Integration', () => {
 
       const params = new URLSearchParams({
         projectId: testProjectId,
-        subjectType: 'team',
-        subjectId: teamId,
+        subjectType: 'user',
+        subjectId: userId,
         grantType: 'project:admin',
       });
 

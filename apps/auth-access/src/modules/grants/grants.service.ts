@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaClient } from '@roadboard/database';
 import { GrantSubjectType, GrantType, TeamMembershipStatus } from '@roadboard/domain';
 import { hasPermission, filterGrantsByTeamRole, EffectiveGrant, TeamRole } from '@roadboard/grants';
@@ -12,7 +12,33 @@ export class GrantsService {
   constructor(@Inject('PRISMA') private readonly prisma: PrismaClient) {}
 
 
-  async create(dto: CreateGrantDto) {
+  private async assertProjectRight(projectId: string, callerId: string, grantType: GrantType): Promise<void> {
+
+    const project = await this.prisma.project.findUnique({
+      where: { id: projectId },
+      select: { ownerUserId: true },
+    });
+
+    if (project?.ownerUserId === callerId) {
+      return;
+    }
+
+    const { allowed } = await this.checkPermission({
+      projectId,
+      subjectType: GrantSubjectType.USER,
+      subjectId: callerId,
+      grantType,
+    });
+
+    if (!allowed) {
+      throw new ForbiddenException('Insufficient permissions on the project');
+    }
+  }
+
+
+  async create(dto: CreateGrantDto, callerId: string) {
+
+    await this.assertProjectRight(dto.projectId, callerId, GrantType.PROJECT_ADMIN);
 
     return this.prisma.projectGrant.create({
       data: {
@@ -20,13 +46,15 @@ export class GrantsService {
         subjectType: dto.subjectType,
         subjectId: dto.subjectId,
         grantType: dto.grantType,
-        grantedByUserId: dto.grantedByUserId,
+        grantedByUserId: callerId,
       },
     });
   }
 
 
-  async findByProject(projectId: string) {
+  async findByProject(projectId: string, callerId: string) {
+
+    await this.assertProjectRight(projectId, callerId, GrantType.PROJECT_READ);
 
     return this.prisma.projectGrant.findMany({
       where: { projectId },
@@ -34,7 +62,7 @@ export class GrantsService {
   }
 
 
-  async delete(id: string) {
+  async delete(id: string, callerId: string) {
 
     const grant = await this.prisma.projectGrant.findUnique({
       where: { id },
@@ -44,7 +72,23 @@ export class GrantsService {
       throw new NotFoundException(`Grant ${id} not found`);
     }
 
+    const isOwnGrant = grant.subjectType === GrantSubjectType.USER && grant.subjectId === callerId;
+
+    if (!isOwnGrant) {
+      await this.assertProjectRight(grant.projectId, callerId, GrantType.PROJECT_ADMIN);
+    }
+
     return this.prisma.projectGrant.delete({ where: { id } });
+  }
+
+
+  async checkOwnPermission(dto: CheckPermissionDto, callerId: string): Promise<{ allowed: boolean }> {
+
+    if (dto.subjectType !== GrantSubjectType.USER || dto.subjectId !== callerId) {
+      throw new ForbiddenException('You can only check your own permissions');
+    }
+
+    return this.checkPermission(dto);
   }
 
 

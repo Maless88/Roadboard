@@ -98,11 +98,11 @@ describe.skipIf(!DB_URL)('portable project HTTP routes', () => {
   }
 
 
-  async function authPost<T>(path: string, body: unknown): Promise<T> {
+  async function authPost<T>(path: string, body: unknown, token?: string): Promise<T> {
 
     const res = await fetch(`${AUTH_URL}${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify(body),
     });
 
@@ -210,7 +210,7 @@ describe.skipIf(!DB_URL)('portable project HTTP routes', () => {
       userId: userA,
       name: 'portable-http-spec',
       scopes: ['project.read', 'project.write', 'project.admin'],
-    });
+    }, tokenA);
     mcpTokenA = mcp.token;
   }, 60_000);
 

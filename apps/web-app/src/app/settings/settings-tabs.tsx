@@ -229,12 +229,13 @@ function TokensTab({ session, initialTokens }: { session: SessionInfo; initialTo
 
   async function handleRevoke(tokenId: string) {
 
-    await withToast(
+    const res = await withToast(
       () => revokeTokenAction(tokenId),
       showToast,
       { successMsg: dict.common.toast.revoked },
     );
-    setTokens((prev) => prev.filter((t) => t.id !== tokenId));
+
+    if (!res.error) setTokens((prev) => prev.filter((t) => t.id !== tokenId));
   }
 
   function handleCopy() {

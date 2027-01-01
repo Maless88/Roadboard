@@ -1,6 +1,8 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaClient } from '@roadboard/database';
+import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaClient, type Prisma } from '@roadboard/database';
 import { TeamMembershipRole, TeamMembershipStatus } from '@roadboard/domain';
+import { assertTeamAdmin, assertTeamKeepsAdmin, assertTeamMember, lockTeam } from '../../common/access-checks';
+import type { RequestUser } from '../../common/user.decorator';
 import { CreateMembershipDto } from './create-membership.dto';
 import { UpdateMembershipDto } from './update-membership.dto';
 
@@ -11,7 +13,9 @@ export class MembershipsService {
   constructor(@Inject('PRISMA') private readonly prisma: PrismaClient) {}
 
 
-  async create(dto: CreateMembershipDto) {
+  async create(dto: CreateMembershipDto, callerId: string) {
+
+    await assertTeamAdmin(this.prisma, dto.teamId, callerId);
 
     return this.prisma.teamMembership.create({
       data: {
@@ -24,7 +28,13 @@ export class MembershipsService {
   }
 
 
-  async findByTeam(teamId: string) {
+  async findByTeam(teamId: string, caller: RequestUser) {
+
+    if (!caller.sessionId) {
+      throw new ForbiddenException('A session is required to list team memberships');
+    }
+
+    await assertTeamMember(this.prisma, teamId, caller.userId);
 
     return this.prisma.teamMembership.findMany({
       where: { teamId },
@@ -45,7 +55,11 @@ export class MembershipsService {
   }
 
 
-  async findByUser(userId: string) {
+  async findByUser(userId: string, callerId: string) {
+
+    if (userId !== callerId) {
+      throw new ForbiddenException('You can only list your own memberships');
+    }
 
     return this.prisma.teamMembership.findMany({
       where: { userId },
@@ -56,9 +70,9 @@ export class MembershipsService {
   }
 
 
-  async findOne(id: string) {
+  async findOne(id: string, db: Prisma.TransactionClient = this.prisma) {
 
-    const membership = await this.prisma.teamMembership.findUnique({
+    const membership = await db.teamMembership.findUnique({
       where: { id },
     });
 
@@ -70,21 +84,44 @@ export class MembershipsService {
   }
 
 
-  async update(id: string, dto: UpdateMembershipDto) {
+  async update(id: string, dto: UpdateMembershipDto, callerId: string) {
 
-    await this.findOne(id);
+    const { teamId } = await this.findOne(id);
 
-    return this.prisma.teamMembership.update({
-      where: { id },
-      data: dto,
+    return this.prisma.$transaction(async (tx) => {
+
+      await lockTeam(tx, teamId);
+
+      const target = await this.findOne(id, tx);
+
+      await assertTeamAdmin(tx, teamId, callerId);
+      await assertTeamKeepsAdmin(tx, target, dto);
+
+      return tx.teamMembership.update({
+        where: { id },
+        data: dto,
+      });
     });
   }
 
 
-  async delete(id: string) {
+  async delete(id: string, callerId: string) {
 
-    await this.findOne(id);
+    const { teamId } = await this.findOne(id);
 
-    return this.prisma.teamMembership.delete({ where: { id } });
+    return this.prisma.$transaction(async (tx) => {
+
+      await lockTeam(tx, teamId);
+
+      const target = await this.findOne(id, tx);
+
+      if (target.userId !== callerId) {
+        await assertTeamAdmin(tx, teamId, callerId);
+      }
+
+      await assertTeamKeepsAdmin(tx, target);
+
+      return tx.teamMembership.delete({ where: { id } });
+    });
   }
 }
