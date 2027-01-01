@@ -210,7 +210,11 @@ promoting a task, or editing `PLAN.md`. The Analyst MUST read it in full before 
   → `subagent-driven-development` explicitly with the Skill tool, in that order.
 - **Two gates**: Analyst prompt review before a Worker is spawned; Analyst output review, then
   Architect promote (re-run build and tests) before `tasks/done/`. 3-round cap on each.
-- **Default role**: Architect, unless the developer assigns another role. A subagent briefing
+  The Analyst is an independent Claude with fresh context, unless the developer explicitly
+  assigns Codex; high-risk work also needs a read-only Codex check at both gates, never
+  skipped silently (§Codex second check).
+- **Default role**: Architect, unless the developer assigns another role (Codex: see
+  `AGENTS.md`). A subagent briefing
   must explicitly declare its role: *"You are running in Worker role."* / *"... Analyst role."*
 - **Lifecycle folders**: `tasks/todo/` (drafting/review, or approved-but-not-yet-spawned),
   `tasks/run/` (a Worker is executing, or its output is under review), `tasks/done/`

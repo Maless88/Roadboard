@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+- AI workflow: an independent Claude reviews prompts and results; high-risk work also needs a read-only Codex check at both gates
+
 ## [0.16.0] - 2026-07-22
 
 ### Added
