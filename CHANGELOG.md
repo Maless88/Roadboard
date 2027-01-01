@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- Script `scripts/index-done-prompts.ts`: saves the lessons of finished prompts as `learning` memory entries (dry run by default)
+
 ## [0.16.0] - 2026-07-22
 
 ### Added
