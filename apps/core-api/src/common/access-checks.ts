@@ -25,7 +25,12 @@ export async function assertActiveMember(prisma: PrismaClient, teamId: string, u
 }
 
 
-export async function assertProjectGrant(userId: string, projectId: string, requiredGrant: GrantType): Promise<void> {
+export async function assertProjectGrant(
+  userId: string,
+  projectId: string,
+  requiredGrant: GrantType,
+  authorization: string | undefined,
+): Promise<void> {
 
   try {
 
@@ -37,7 +42,7 @@ export async function assertProjectGrant(userId: string, projectId: string, requ
     url.searchParams.set('subjectId', userId);
     url.searchParams.set('grantType', requiredGrant);
 
-    const response = await fetch(url.toString());
+    const response = await fetch(url.toString(), { headers: authorization ? { authorization } : {} });
 
     if (!response.ok) {
       throw new ForbiddenException('Grant check failed');

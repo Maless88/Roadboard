@@ -17,6 +17,9 @@ import {
   deleteTeam,
   createMembership,
   deleteMembership,
+  createTeamInvite,
+  revokeTeamInvite,
+  acceptTeamInvite,
   listUsers,
   listMyMemberships,
   getProject,
@@ -113,14 +116,19 @@ export async function createTokenAction(
 }
 
 
-export async function revokeTokenAction(tokenId: string): Promise<void> {
+export async function revokeTokenAction(tokenId: string): Promise<{ error?: string }> {
 
   const token = await getToken();
 
-  if (!token) return;
+  if (!token) return { error: 'Non autenticato' };
 
-  await revokeToken(token, tokenId);
-  revalidatePath('/settings');
+  try {
+    await revokeToken(token, tokenId);
+    revalidatePath('/settings');
+    return {};
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : 'Errore' };
+  }
 }
 
 
@@ -166,62 +174,11 @@ export async function deleteUserAction(userId: string): Promise<void> {
 }
 
 
-export async function createGrantAction(
-  _prev: { error?: string; success?: boolean },
-  formData: FormData,
-): Promise<{ error?: string; success?: boolean }> {
-
-  const token = await getToken();
-
-  if (!token) return { error: 'Non autenticato' };
-
-  const session = await validateSession(token);
-
-  if (!session) return { error: 'Sessione non valida' };
-
-  const projectId = formData.get('projectId') as string;
-  const subjectType = formData.get('subjectType') as string;
-  const subjectId = formData.get('subjectId') as string;
-  const grantType = formData.get('grantType') as string;
-
-  if (!projectId || !subjectType || !subjectId || !grantType) {
-    return { error: 'Tutti i campi sono obbligatori' };
-  }
-
-  try {
-    await createGrant(token, {
-      projectId,
-      subjectType,
-      subjectId,
-      grantType,
-      grantedByUserId: session.userId,
-    });
-    revalidatePath('/settings');
-    return { success: true };
-  } catch (err) {
-    return { error: err instanceof Error ? err.message : 'Errore' };
-  }
-}
-
-
-export async function deleteGrantAction(grantId: string): Promise<void> {
-
-  const token = await getToken();
-
-  if (!token) return;
-
-  await deleteGrant(token, grantId);
-  revalidatePath('/settings');
-}
-
-
 async function isProjectOwner(
   token: string,
   projectId: string,
-  session: { userId: string; role: string },
+  session: { userId: string },
 ): Promise<boolean> {
-
-  if (session.role === 'admin') return true;
 
   const project = await getProject(token, projectId).catch(() => null);
 
@@ -229,12 +186,14 @@ async function isProjectOwner(
 
   const grants = await listGrants(token, projectId).catch(() => []);
   const myMemberships = await listMyMemberships(token, session.userId).catch(() => []);
-  const myTeamIds = new Set(myMemberships.map((m) => m.teamId));
+  const myAdminTeamIds = new Set(
+    myMemberships.filter((m) => m.role === 'admin' && m.status === 'active').map((m) => m.teamId),
+  );
 
   return grants.some((g) =>
     g.grantType === 'project.admin' && (
       (g.subjectType === 'user' && g.subjectId === session.userId)
-      || (g.subjectType === 'team' && myTeamIds.has(g.subjectId))
+      || (g.subjectType === 'team' && myAdminTeamIds.has(g.subjectId))
     ),
   );
 }
@@ -361,10 +320,6 @@ export async function createTeamAction(
 
   if (!token) return { error: 'Non autenticato' };
 
-  const session = await validateSession(token);
-
-  if (!session) return { error: 'Sessione non valida' };
-
   const name = (formData.get('name') as string).trim();
   const slug = (formData.get('slug') as string).trim();
   const description = ((formData.get('description') as string) ?? '').trim();
@@ -372,8 +327,7 @@ export async function createTeamAction(
   if (!name || !slug) return { error: 'Nome e slug sono obbligatori' };
 
   try {
-    const team = await createTeam(token, { name, slug, description: description || undefined });
-    await createMembership(token, { teamId: team.id, userId: session.userId, role: 'admin' });
+    await createTeam(token, { name, slug, description: description || undefined });
     revalidatePath('/settings');
     return { success: true };
   } catch (err) {
@@ -439,6 +393,56 @@ export async function removeTeamMemberAction(membershipId: string): Promise<{ er
   try {
     await deleteMembership(token, membershipId);
     revalidatePath('/settings');
+    return {};
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : 'Errore' };
+  }
+}
+
+
+// The invite actions do not revalidate: the invites section refreshes itself, and the invite page
+// keeps its success panel after an acceptance.
+export async function createTeamInviteAction(
+  teamId: string,
+  data: { email: string; role: string },
+): Promise<{ error?: string }> {
+
+  const token = await getToken();
+
+  if (!token) return { error: 'Non autenticato' };
+
+  try {
+    await createTeamInvite(token, teamId, data);
+    return {};
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : 'Errore' };
+  }
+}
+
+
+export async function revokeTeamInviteAction(inviteId: string): Promise<{ error?: string }> {
+
+  const token = await getToken();
+
+  if (!token) return { error: 'Non autenticato' };
+
+  try {
+    await revokeTeamInvite(token, inviteId);
+    return {};
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : 'Errore' };
+  }
+}
+
+
+export async function acceptTeamInviteAction(inviteToken: string): Promise<{ error?: string }> {
+
+  const token = await getToken();
+
+  if (!token) return { error: 'Non autenticato' };
+
+  try {
+    await acceptTeamInvite(token, inviteToken);
     return {};
   } catch (err) {
     return { error: err instanceof Error ? err.message : 'Errore' };

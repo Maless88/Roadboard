@@ -7,8 +7,11 @@ import {
   Body,
   Query,
   Inject,
+  UseGuards,
 } from '@nestjs/common';
+import { AuthGuard } from '../../common/auth.guard';
 import { FindByUserQueryDto } from '../../common/query.dto';
+import { CurrentUser, type RequestUser } from '../../common/user.decorator';
 import { SessionsService } from './sessions.service';
 import { ValidateSessionDto } from './validate-session.dto';
 
@@ -26,16 +29,18 @@ export class SessionsController {
   }
 
 
+  @UseGuards(AuthGuard)
   @Get()
-  findByUser(@Query() query: FindByUserQueryDto) {
+  findByUser(@Query() query: FindByUserQueryDto, @CurrentUser() user: RequestUser) {
 
-    return this.sessionsService.findByUser(query.userId);
+    return this.sessionsService.findByUser(query.userId, user.userId);
   }
 
 
+  @UseGuards(AuthGuard)
   @Delete(':id')
-  revoke(@Param('id') id: string) {
+  revoke(@Param('id') id: string, @CurrentUser() user: RequestUser) {
 
-    return this.sessionsService.revoke(id);
+    return this.sessionsService.revoke(id, user.userId);
   }
 }

@@ -23,6 +23,7 @@ const PHASE_OF_Y = 'phase-of-y';
 const UNKNOWN_ID = 'unknown-id';
 // The same id in every table, each row in a different project.
 const SHARED_ID = 'shared-id';
+const CREDENTIAL = 'Bearer caller-credential';
 const BAD_SHAPE = 'projectId must be a non-empty string.';
 const MISMATCH = 'projectId does not match the resource.';
 
@@ -45,6 +46,7 @@ function nullProto(entries: Record<string, unknown> = {}): Record<string, unknow
 function makeContext(parts: RequestParts): ExecutionContext {
 
   const request = {
+    headers: { authorization: CREDENTIAL },
     user: { sessionId: 's', userId: 'user-u', username: 'u', displayName: 'U', expiresAt: '' },
     params: parts.params ?? {},
     query: parts.query ?? nullProto(),
@@ -124,6 +126,7 @@ describe('GrantCheckGuard project resolution', () => {
 
     await expect(guard.canActivate(makeContext(parts))).resolves.toBe(true);
     expect(checkedProjects(fetchMock)).toEqual([project]);
+    expect(fetchMock.mock.calls[0]![1]).toEqual({ headers: { authorization: CREDENTIAL } });
   }
 
 
@@ -309,6 +312,13 @@ describe('GrantCheckGuard project resolution', () => {
 
       await expect(guard.canActivate(makeContext({ params: { projectId: Y } }))).rejects.toBeInstanceOf(ForbiddenException);
       expect(checkedProjects(fetchMock)).toEqual([Y]);
+    });
+
+    it('a check answered with 401 -> 403', async () => {
+
+      fetchMock.mockResolvedValue({ ok: false, status: 401, json: async () => ({}) });
+
+      await expect(guard.canActivate(makeContext({ params: { projectId: Y } }))).rejects.toBeInstanceOf(ForbiddenException);
     });
   });
 });

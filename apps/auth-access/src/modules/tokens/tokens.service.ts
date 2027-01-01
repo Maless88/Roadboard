@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -10,13 +11,28 @@ import { generateToken, hashToken } from '@roadboard/auth';
 import { CreateTokenDto } from './create-token.dto';
 
 
+const PUBLIC_FIELDS = {
+  id: true,
+  name: true,
+  scopes: true,
+  status: true,
+  expiresAt: true,
+  createdAt: true,
+  revokedAt: true,
+} as const;
+
+
 @Injectable()
 export class TokensService {
 
   constructor(@Inject('PRISMA') private readonly prisma: PrismaClient) {}
 
 
-  async create(dto: CreateTokenDto) {
+  async create(dto: CreateTokenDto, callerId: string) {
+
+    if (dto.userId !== callerId) {
+      throw new ForbiddenException('You can only create your own tokens');
+    }
 
     const rawToken = generateToken();
     const tokenHash = hashToken(rawToken);
@@ -43,19 +59,15 @@ export class TokensService {
   }
 
 
-  async findByUser(userId: string) {
+  async findByUser(userId: string, callerId: string) {
+
+    if (userId !== callerId) {
+      throw new ForbiddenException('You can only list your own tokens');
+    }
 
     return this.prisma.mcpToken.findMany({
       where: { userId },
-      select: {
-        id: true,
-        name: true,
-        scopes: true,
-        status: true,
-        expiresAt: true,
-        createdAt: true,
-        revokedAt: true,
-      },
+      select: PUBLIC_FIELDS,
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -95,7 +107,7 @@ export class TokensService {
   }
 
 
-  async revoke(id: string) {
+  async revoke(id: string, callerId: string) {
 
     const mcpToken = await this.prisma.mcpToken.findUnique({
       where: { id },
@@ -105,12 +117,17 @@ export class TokensService {
       throw new NotFoundException(`Token ${id} not found`);
     }
 
+    if (mcpToken.userId !== callerId) {
+      throw new ForbiddenException('You can only revoke your own tokens');
+    }
+
     return this.prisma.mcpToken.update({
       where: { id },
       data: {
         status: McpTokenStatus.REVOKED,
         revokedAt: new Date(),
       },
+      select: PUBLIC_FIELDS,
     });
   }
 }

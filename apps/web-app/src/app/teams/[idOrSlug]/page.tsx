@@ -137,7 +137,6 @@ export default async function TeamPage({ params }: Props) {
         </section>
 
         <InvitesSection
-          token={token}
           teamId={team.id}
           invites={invites}
           isAdmin={isAdmin}

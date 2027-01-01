@@ -458,10 +458,12 @@ export async function createToken(
 
 export async function revokeToken(token: string, tokenId: string): Promise<void> {
 
-  await fetch(`${AUTH_API}/tokens/${tokenId}`, {
+  const res = await fetch(`${AUTH_API}/tokens/${tokenId}`, {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${token}` },
   });
+
+  if (!res.ok) throw new Error(`Failed to revoke token: ${res.status}`);
 }
 
 
@@ -500,10 +502,15 @@ export async function createGrant(
 
 export async function deleteGrant(token: string, grantId: string): Promise<void> {
 
-  await fetch(`${AUTH_API}/grants/${grantId}`, {
+  const res = await fetch(`${AUTH_API}/grants/${grantId}`, {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${token}` },
   });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({})) as { message?: string };
+    throw new Error(err.message ?? 'Failed to delete grant');
+  }
 }
 
 
@@ -981,7 +988,7 @@ export async function deleteTeam(token: string, idOrSlug: string): Promise<void>
 
   const res = await fetch(`${AUTH_API}/teams/${idOrSlug}`, {
     method: 'DELETE',
-    headers: authHeaders(token),
+    headers: { Authorization: `Bearer ${token}` },
   });
 
   if (!res.ok) throw new Error(`Failed to delete team: ${res.status}`);
@@ -1035,7 +1042,7 @@ export async function deleteMembership(token: string, id: string): Promise<void>
 
   const res = await fetch(`${AUTH_API}/memberships/${id}`, {
     method: 'DELETE',
-    headers: authHeaders(token),
+    headers: { Authorization: `Bearer ${token}` },
   });
 
   if (!res.ok) throw new Error(`Failed to delete membership: ${res.status}`);
@@ -1054,7 +1061,7 @@ export interface TeamInvite {
   teamId: string;
   email: string;
   role: string;
-  token: string;
+  token?: string;
   status: 'pending' | 'accepted' | 'revoked' | 'expired';
   invitedByUserId: string;
   expiresAt: string;
@@ -1069,6 +1076,7 @@ export interface TeamInvite {
 
 
 export interface TeamInviteWithTeam extends TeamInvite {
+  token: string;
   team: { id: string; name: string; slug: string; description?: string | null };
 }
 
@@ -1108,10 +1116,13 @@ export async function revokeTeamInvite(token: string, inviteId: string): Promise
 
   const res = await fetch(`${AUTH_API}/invites/${inviteId}`, {
     method: 'DELETE',
-    headers: authHeaders(token),
+    headers: { Authorization: `Bearer ${token}` },
   });
 
-  if (!res.ok) throw new Error(`Failed to revoke invite: ${res.status}`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({})) as { message?: string };
+    throw new Error(err.message ?? `Failed to revoke invite: ${res.status}`);
+  }
 }
 
 
@@ -1132,7 +1143,7 @@ export async function acceptTeamInvite(token: string, inviteToken: string): Prom
 
   const res = await fetch(`${AUTH_API}/invites/by-token/${inviteToken}/accept`, {
     method: 'POST',
-    headers: authHeaders(token),
+    headers: { Authorization: `Bearer ${token}` },
   });
 
   if (!res.ok) {
@@ -1598,7 +1609,7 @@ export async function getAgentProfile(token: string, slug: string): Promise<Agen
 }
 
 
-// Active memberships only: auth-access GET /teams lists every team in the installation.
+// Active memberships only, like auth-access GET /teams, which lists the caller's own teams.
 export function pickActiveTeams(memberships: Array<{ status: string; team?: Team | null }>): Team[] {
 
   return memberships.flatMap((m) => (m.status === 'active' && m.team ? [m.team] : []));

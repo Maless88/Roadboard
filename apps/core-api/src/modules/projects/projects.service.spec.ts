@@ -273,12 +273,13 @@ describe('ProjectsService caller checks', () => {
     const { prisma, service } = setup(EXISTING);
     withMembership(prisma, null);
 
-    await service.create({ ...NEW_PROJECT, id: 'proj-1', ownerTeamId: 't1' } as never, MOCK_USER);
+    await service.create({ ...NEW_PROJECT, id: 'proj-1', ownerTeamId: 't1' } as never, MOCK_USER, 'Bearer caller-credential');
 
     expect(prisma.project.update).toHaveBeenCalledOnce();
     expect(prisma.project.update.mock.calls[0][0].where).toEqual({ id: 'proj-1', createdAt: EXISTING.createdAt });
     expect(prisma.projectGrant.create).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls[0][1]).toEqual({ headers: { authorization: 'Bearer caller-credential' } });
     const url = new URL(String(fetchMock.mock.calls[0][0]));
     expect(url.pathname).toBe('/grants/check');
     expect(Object.fromEntries(url.searchParams)).toEqual({

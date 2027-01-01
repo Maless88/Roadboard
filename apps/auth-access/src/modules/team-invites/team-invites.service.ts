@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -12,6 +13,7 @@ import {
   TeamMembershipRole,
   TeamMembershipStatus,
 } from '@roadboard/domain';
+import { assertTeamAdmin, assertTeamKeepsAdmin, assertTeamMember, lockTeam } from '../../common/access-checks';
 import { CreateTeamInviteDto } from './create-team-invite.dto';
 
 
@@ -36,37 +38,9 @@ export class TeamInvitesService {
   constructor(@Inject('PRISMA') private readonly prisma: PrismaClient) {}
 
 
-  private async assertTeamAdmin(teamId: string, userId: string): Promise<void> {
-
-    const membership = await this.prisma.teamMembership.findUnique({
-      where: { teamId_userId: { teamId, userId } },
-    });
-
-    if (
-      !membership
-      || membership.status !== TeamMembershipStatus.ACTIVE
-      || membership.role !== TeamMembershipRole.ADMIN
-    ) {
-      throw new ForbiddenException('Only team admins can manage invites');
-    }
-  }
-
-
-  private async assertTeamMember(teamId: string, userId: string): Promise<void> {
-
-    const membership = await this.prisma.teamMembership.findUnique({
-      where: { teamId_userId: { teamId, userId } },
-    });
-
-    if (!membership || membership.status !== TeamMembershipStatus.ACTIVE) {
-      throw new ForbiddenException('Only team members can view invites');
-    }
-  }
-
-
   async create(teamId: string, actorUserId: string, dto: CreateTeamInviteDto) {
 
-    await this.assertTeamAdmin(teamId, actorUserId);
+    await assertTeamAdmin(this.prisma, teamId, actorUserId);
 
     const team = await this.prisma.team.findUnique({ where: { id: teamId } });
 
@@ -88,10 +62,16 @@ export class TeamInvitesService {
     }
 
     const existingPending = await this.prisma.teamInvite.findFirst({
-      where: { teamId, email, status: TeamInviteStatus.PENDING },
+      where: { teamId, email, status: TeamInviteStatus.PENDING, expiresAt: { gt: new Date() } },
     });
 
-    if (existingPending && existingPending.expiresAt > new Date()) {
+    if (existingPending && existingPending.role !== role) {
+      throw new ConflictException(
+        `${email} already has a pending invite with role ${existingPending.role}. Revoke it before sending a new one.`,
+      );
+    }
+
+    if (existingPending) {
       return existingPending;
     }
 
@@ -113,9 +93,9 @@ export class TeamInvitesService {
 
   async list(teamId: string, actorUserId: string) {
 
-    await this.assertTeamMember(teamId, actorUserId);
+    const membership = await assertTeamMember(this.prisma, teamId, actorUserId);
 
-    return this.prisma.teamInvite.findMany({
+    const invites = await this.prisma.teamInvite.findMany({
       where: { teamId },
       orderBy: { createdAt: 'desc' },
       include: {
@@ -123,6 +103,12 @@ export class TeamInvitesService {
         acceptedBy: { select: { id: true, displayName: true, username: true } },
       },
     });
+
+    if (membership.role === TeamMembershipRole.ADMIN) {
+      return invites;
+    }
+
+    return invites.map(({ token: _token, ...invite }) => invite);
   }
 
 
@@ -132,15 +118,25 @@ export class TeamInvitesService {
 
     if (!invite) throw new NotFoundException(`Invite ${inviteId} not found`);
 
-    await this.assertTeamAdmin(invite.teamId, actorUserId);
+    return this.prisma.$transaction(async (tx) => {
 
-    if (invite.status !== TeamInviteStatus.PENDING) {
-      throw new BadRequestException(`Cannot revoke invite in status ${invite.status}`);
-    }
+      await lockTeam(tx, invite.teamId);
 
-    return this.prisma.teamInvite.update({
-      where: { id: inviteId },
-      data: { status: TeamInviteStatus.REVOKED, revokedAt: new Date() },
+      // The invite can change while this request waits for the lock.
+      const current = await tx.teamInvite.findUnique({ where: { id: inviteId } });
+
+      if (!current) throw new NotFoundException(`Invite ${inviteId} not found`);
+
+      await assertTeamAdmin(tx, invite.teamId, actorUserId);
+
+      if (current.status !== TeamInviteStatus.PENDING) {
+        throw new BadRequestException(`Cannot revoke invite in status ${current.status}`);
+      }
+
+      return tx.teamInvite.update({
+        where: { id: inviteId },
+        data: { status: TeamInviteStatus.REVOKED, revokedAt: new Date() },
+      });
     });
   }
 
@@ -197,11 +193,28 @@ export class TeamInvitesService {
 
     return this.prisma.$transaction(async (tx) => {
 
+      await lockTeam(tx, invite.teamId);
+
+      // The invite can change while this request waits for the lock.
+      const current = await tx.teamInvite.findUnique({ where: { id: invite.id } });
+
+      if (!current) throw new NotFoundException('Invite not found');
+
+      if (current.status !== TeamInviteStatus.PENDING) {
+        throw new BadRequestException(`Invite is ${current.status}`);
+      }
+
+      if (current.expiresAt < new Date()) {
+        throw new BadRequestException('Invite has expired');
+      }
+
       const existing = await tx.teamMembership.findUnique({
         where: { teamId_userId: { teamId: invite.teamId, userId: user.id } },
       });
 
       if (existing) {
+
+        await assertTeamKeepsAdmin(tx, existing, { role: invite.role, status: TeamMembershipStatus.ACTIVE });
 
         await tx.teamMembership.update({
           where: { id: existing.id },
