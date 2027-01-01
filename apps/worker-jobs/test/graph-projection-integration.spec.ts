@@ -78,7 +78,6 @@ describe.skipIf(process.env.GRAPH_OUTBOX_INTEGRATION !== 'true')('GraphProjectio
   let graph: GraphDbClient | undefined;
   let prisma: PrismaClient;
   let memgraph: GraphDbClient;
-  let reachable = false;
 
 
   function newProjectId(): string {
@@ -103,21 +102,21 @@ describe.skipIf(process.env.GRAPH_OUTBOX_INTEGRATION !== 'true')('GraphProjectio
   }
 
 
-  function nodeEvent(projectId: string, id: string, name: string) {
+  function nodeEvent(projectId: string, id: string, name: string, type = 'service') {
 
     return {
       projectId,
       entityType: 'node',
       entityId: id,
       op: 'upsert',
-      payload: { id, projectId, type: 'service', name, path: null, domainGroup: null },
+      payload: { id, projectId, type, name, path: null, domainGroup: null },
     };
   }
 
 
-  function emitNode(projectId: string, id: string, name: string) {
+  function emitNode(projectId: string, id: string, name: string, type?: string) {
 
-    return prisma.graphSyncEvent.create({ data: nodeEvent(projectId, id, name) });
+    return prisma.graphSyncEvent.create({ data: nodeEvent(projectId, id, name, type) });
   }
 
 
@@ -177,19 +176,14 @@ describe.skipIf(process.env.GRAPH_OUTBOX_INTEGRATION !== 'true')('GraphProjectio
     }
 
     graph = memgraph = new GraphDbClient();
-    reachable = await memgraph.ping();
+
+    if (!await memgraph.ping()) {
+      throw new Error('Memgraph is not reachable: check GRAPH_DB_URL');
+    }
   }, 60_000);
 
 
-  beforeEach((ctx) => {
-
-    if (!reachable) ctx.skip();
-  });
-
-
   afterEach(async () => {
-
-    if (!reachable) return;
 
     await Promise.all(workers.splice(0).map(stopWorker));
     await proxy?.down();
@@ -250,19 +244,26 @@ describe.skipIf(process.env.GRAPH_OUTBOX_INTEGRATION !== 'true')('GraphProjectio
 
     const a = newProjectId();
     const b = newProjectId();
+    const id = `${runId}-shared`;
+    // `id` is unique per label in the graph schema: the two types must differ.
+    const nodeB = { id, name: 'in-b', labels: [labelFromType('module')] };
 
     await startWorker();
-    await emitNode(a, `${a}-n`, 'same');
-    await emitNode(b, `${b}-n`, 'same');
+    await emitNode(a, id, 'in-a', 'service');
+    await emitNode(b, id, nodeB.name, 'module');
     await waitForDone(a, 1);
     await waitForDone(b, 1);
+
+    expect(await graphNodes(a)).toEqual([{ id, name: 'in-a', labels: [labelFromType('service')] }]);
+    expect(await graphNodes(b)).toEqual([nodeB]);
+
     await prisma.graphSyncEvent.create({
-      data: { projectId: a, entityType: 'node', entityId: `${a}-n`, op: 'delete', payload: { id: `${a}-n`, projectId: a } },
+      data: { projectId: a, entityType: 'node', entityId: id, op: 'delete', payload: { id, projectId: a } },
     });
     await waitForDone(a, 2);
 
     expect(await graphNodes(a)).toEqual([]);
-    expect(await graphNodes(b)).toHaveLength(1);
+    expect(await graphNodes(b)).toEqual([nodeB]);
   }, 60_000);
 
 
@@ -442,7 +443,7 @@ describe.skipIf(process.env.GRAPH_OUTBOX_INTEGRATION !== 'true')('GraphProjectio
 
     expect(await graphNodes(project)).toEqual([{ id: repo.id, name: 'repo', labels: ['Repository'] }]);
 
-    await codeflow.deleteRepository(repo.id);
+    await codeflow.deleteRepository(repo.id, project);
     await waitForDone(project, 2);
 
     expect(await graphNodes(project)).toEqual([]);

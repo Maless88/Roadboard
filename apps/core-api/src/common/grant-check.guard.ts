@@ -5,18 +5,12 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
-  Logger,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PrismaClient } from '@roadboard/database';
 import { GrantType } from '@roadboard/domain';
-import { optionalEnv } from '@roadboard/config';
+import { assertProjectGrant } from './access-checks';
 import { GRANT_RESOURCE_KEY, type GrantResourceType, REQUIRED_GRANT_KEY } from './require-grant.decorator';
-
-
-interface GrantCheckResponse {
-  allowed: boolean;
-}
 
 
 interface AuthenticatedUser {
@@ -31,18 +25,10 @@ interface AuthenticatedUser {
 @Injectable()
 export class GrantCheckGuard implements CanActivate {
 
-  private readonly logger = new Logger(GrantCheckGuard.name);
-  private readonly authAccessHost: string;
-  private readonly authAccessPort: string;
-
   constructor(
     @Inject(Reflector) private readonly reflector: Reflector,
     @Inject('PRISMA') private readonly prisma: PrismaClient,
-  ) {
-
-    this.authAccessHost = optionalEnv('AUTH_ACCESS_HOST', 'localhost');
-    this.authAccessPort = optionalEnv('AUTH_ACCESS_PORT', '4002');
-  }
+  ) {}
 
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -75,40 +61,9 @@ export class GrantCheckGuard implements CanActivate {
       return true;
     }
 
-    try {
+    await assertProjectGrant(user.userId, projectId, requiredGrant);
 
-      const url = new URL(`http://${this.authAccessHost}:${this.authAccessPort}/grants/check`);
-      url.searchParams.set('projectId', projectId);
-      url.searchParams.set('subjectType', 'user');
-      url.searchParams.set('subjectId', user.userId);
-      url.searchParams.set('grantType', requiredGrant);
-
-      const response = await fetch(url.toString());
-
-      if (!response.ok) {
-        throw new ForbiddenException('Grant check failed');
-      }
-
-      const data = (await response.json()) as GrantCheckResponse;
-
-      if (!data.allowed) {
-        this.logger.warn('Grant check failed', { requiredGrant, projectId, subjectId: user.userId });
-        throw new ForbiddenException({
-          message: 'Insufficient permissions',
-          requiredGrant,
-          projectId,
-        });
-      }
-
-      return true;
-    } catch (error) {
-
-      if (error instanceof ForbiddenException) {
-        throw error;
-      }
-
-      throw new ForbiddenException('Grant check service unavailable');
-    }
+    return true;
   }
 
 

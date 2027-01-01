@@ -41,12 +41,13 @@ export function CreateProjectForm({ teams }: CreateProjectFormProps) {
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
   const [description, setDescription] = useState('');
-  const [ownerTeamId, setOwnerTeamId] = useState(teams[0]?.id ?? '');
+  const [selectedTeamId, setSelectedTeamId] = useState('');
   const [repos, setRepos] = useState<RepoEntry[]>([]);
   const [newRepoUrl, setNewRepoUrl] = useState('');
   const [newRepoProvider, setNewRepoProvider] = useState<RepositoryProvider>('github');
   const [error, setError] = useState('');
   const [isPending, startTransition] = useTransition();
+  const ownerTeamId = teams.some((t) => t.id === selectedTeamId) ? selectedTeamId : (teams[0]?.id ?? '');
 
   function handleNameChange(e: React.ChangeEvent<HTMLInputElement>) {
 
@@ -144,16 +145,18 @@ export function CreateProjectForm({ teams }: CreateProjectFormProps) {
           className="glass-input w-full text-sm rounded-lg px-3 py-1.5 text-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 resize-none"
         />
 
-        {teams.length > 0 && (
+        {teams.length > 0 ? (
           <select
             value={ownerTeamId}
-            onChange={(e) => setOwnerTeamId(e.target.value)}
+            onChange={(e) => setSelectedTeamId(e.target.value)}
             className="glass-input w-full text-xs rounded-lg px-2 py-1.5 text-gray-300 focus:outline-none focus:ring-1 focus:ring-indigo-500"
           >
             {teams.map((t) => (
               <option key={t.id} value={t.id}>{t.name}</option>
             ))}
           </select>
+        ) : (
+          <p className="text-xs text-gray-400">{dict.portability.noActiveTeams}</p>
         )}
 
         {/* Repositories block */}

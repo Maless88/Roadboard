@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
 import {
-  ForbiddenException,
   HttpException,
   HttpStatus,
   Inject,
@@ -11,7 +10,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Prisma, PrismaClient } from '@roadboard/database';
-import { GrantSubjectType, GrantType, TeamMembershipStatus } from '@roadboard/domain';
+import { GrantSubjectType, GrantType } from '@roadboard/domain';
 import {
   PortableError,
   buildDocument,
@@ -23,6 +22,7 @@ import {
   type Includes,
   type PortableDocument,
 } from '@roadboard/portable-project';
+import { assertActiveMember } from '../../../common/access-checks';
 import type { AuthUser } from '../../../common/auth-user';
 import { PortableHttpException } from '../../../common/portable-http.exception';
 import { AuditService } from '../../audit/audit.service';
@@ -203,7 +203,7 @@ export class PortableProjectService {
 
   async importPreview(bytes: Uint8Array, teamId: string, user: AuthUser): Promise<ImportPreview> {
 
-    await this.assertActiveMember(teamId, user.userId);
+    await assertActiveMember(this.prisma, teamId, user.userId);
     const doc = this.parse(bytes);
     const [proposedName, proposedSlug] = await Promise.all([
       copyName(doc.project.name, async (c) => (await this.prisma.project.count({ where: { name: c } })) > 0),
@@ -228,7 +228,7 @@ export class PortableProjectService {
 
   async importProject(bytes: Uint8Array, teamId: string, user: AuthUser): Promise<ImportedProject> {
 
-    await this.assertActiveMember(teamId, user.userId);
+    await assertActiveMember(this.prisma, teamId, user.userId);
 
     // Whole-file validation (U+0000 included) before any write.
     const doc = this.parse(bytes);
@@ -272,19 +272,6 @@ export class PortableProjectService {
     }
 
     return created;
-  }
-
-
-  private async assertActiveMember(teamId: string, userId: string): Promise<void> {
-
-    const membership = await this.prisma.teamMembership.findFirst({
-      where: { teamId, userId, status: TeamMembershipStatus.ACTIVE },
-      select: { id: true },
-    });
-
-    if (!membership) {
-      throw new ForbiddenException('Not an active member of the target team');
-    }
   }
 
 
