@@ -21,6 +21,10 @@ async function bootstrap(): Promise<void> {
   const port = Number(optionalEnv("CORE_API_PORT", "3001"));
   const logger = new Logger("Bootstrap");
 
+  if (optionalEnv("LIFEOS_ALLOWED_USERNAMES", "").trim() && !optionalEnv("LIFEOS_ALLOWED_USER_IDS", "").trim()) {
+    logger.warn("LIFEOS_ALLOWED_USERNAMES is ignored: set LIFEOS_ALLOWED_USER_IDS, which takes user ids.");
+  }
+
   // Helmet, multipart, raw portable-file body parser, global pipe and filter.
   await configureApp(app);
 

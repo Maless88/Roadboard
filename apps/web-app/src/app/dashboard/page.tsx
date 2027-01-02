@@ -38,8 +38,7 @@ export default async function DashboardPage() {
 
   return (
     <AppShell
-      username={session.username}
-      displayName={session.displayName}
+      session={session}
       userProjects={sorted.map((p) => ({ id: p.id, name: p.name, status: p.status }))}
     >
       <AutoRefresh />

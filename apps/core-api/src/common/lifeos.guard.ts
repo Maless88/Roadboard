@@ -13,8 +13,8 @@ import { optionalEnv } from "@roadboard/config";
  * surfaces to allowlisted human users; the MCP-token channel is exempt
  * because it is already scoped per-token and is how agents reach the API.
  *
- * Allowlist: env LIFEOS_ALLOWED_USERNAMES (csv, default "admin")
- * plus any user with global role "admin". Keep in sync with the web-app
+ * A web session passes when its role is "admin" or its userId is listed in
+ * LIFEOS_ALLOWED_USER_IDS (csv, default empty). Keep in sync with the web-app
  * lib/access.ts isLifeOsUser helper.
  */
 @Injectable()
@@ -24,9 +24,9 @@ export class LifeOsGuard implements CanActivate {
 
   constructor() {
 
-    this.allowed = (optionalEnv("LIFEOS_ALLOWED_USERNAMES", "admin") || "admin")
+    this.allowed = optionalEnv("LIFEOS_ALLOWED_USER_IDS", "")
       .split(",")
-      .map((s) => s.trim().toLowerCase())
+      .map((s) => s.trim())
       .filter(Boolean);
   }
 
@@ -34,7 +34,7 @@ export class LifeOsGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest();
     const user = request.user as
-      | { username?: string; role?: string; source?: string }
+      | { userId?: string; role?: string; source?: string }
       | undefined;
 
     if (!user) {
@@ -50,7 +50,7 @@ export class LifeOsGuard implements CanActivate {
       return true;
     }
 
-    if (this.allowed.includes((user.username || "").toLowerCase())) {
+    if (user.userId && this.allowed.includes(user.userId)) {
       return true;
     }
 

@@ -11,7 +11,6 @@ import { ThemeToggle } from './theme-toggle';
 import { NotificationBell } from './notification-bell';
 import { formatBuildLabel } from '@/lib/build-label';
 import type { Locale } from '@/lib/i18n';
-import { isLifeOsUser } from '@/lib/access';
 
 
 interface ActiveProject {
@@ -31,6 +30,7 @@ interface UserProject {
 interface SidebarProps {
   username: string;
   displayName: string;
+  showLifeOs: boolean;
   activeProject?: ActiveProject;
   userProjects?: UserProject[];
   locale: Locale;
@@ -45,10 +45,9 @@ const STATUS_DOT: Record<string, string> = {
 };
 
 
-export function Sidebar({ username, displayName, activeProject, userProjects = [], locale }: SidebarProps) {
+export function Sidebar({ username, displayName, showLifeOs, activeProject, userProjects = [], locale }: SidebarProps) {
 
   const dict = useDict();
-  const showLifeOs = isLifeOsUser({ username });
   const [menuOpen, setMenuOpen] = useState(false);
   const [projectSwitcherOpen, setProjectSwitcherOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);

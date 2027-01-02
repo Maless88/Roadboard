@@ -50,7 +50,7 @@ export default async function AgentiSistemaPage() {
   try { ops = await getOpsStatus(token); } catch (e) { opsError = e instanceof Error ? e.message : String(e); }
 
   return (
-    <AppShell username={session.username} displayName={session.displayName}>
+    <AppShell session={session}>
       <div className="mx-auto max-w-4xl p-6">
         <h1 className="mb-1 text-2xl font-semibold text-zinc-100">Agenti &amp; Sistema</h1>
         <p className="mb-6 text-sm text-zinc-400">Salute dei servizi e attività recente degli agenti.</p>

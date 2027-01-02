@@ -180,8 +180,7 @@ export default async function ProjectDetailPage({ params, searchParams }: Props)
 
   return (
     <AppShell
-      username={session.username}
-      displayName={session.displayName}
+      session={session}
       activeProject={{ id, name: project.name, taskDone, taskTotal }}
       userProjects={[...userProjects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((p) => ({ id: p.id, name: p.name, status: p.status }))}
     >

@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Web app: reserved tasks show the agent and the reservation details, a project admin can unlock them, and changing the status or deleting them asks for confirmation; if the reservation changed after the page was loaded, nothing is written and the page is updated
 
 ### Changed
+- Restricted areas open to administrators and to the user ids in `LIFEOS_ALLOWED_USER_IDS` (core-api and web-app); `LIFEOS_ALLOWED_USERNAMES` is ignored, so list user ids in the new variable
 - auth-access: every route has an explicit access rule, and a test requires a declared rule for each registered route
 - Teams: the creator becomes an active admin of the team in the same step as the creation
 - Teams: membership changes and invites keep at least one active admin in the team

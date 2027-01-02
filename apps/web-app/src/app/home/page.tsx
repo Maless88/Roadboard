@@ -24,7 +24,7 @@ export default async function HomePage() {
   }
 
   return (
-    <AppShell username={session.username} displayName={session.displayName}>
+    <AppShell session={session}>
       {enabled ? (
         <HomeClient displayName={session.displayName} contacts={contacts} activity={activity} />
       ) : (
