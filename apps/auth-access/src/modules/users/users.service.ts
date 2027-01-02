@@ -87,6 +87,10 @@ export class UsersService {
       throw new ForbiddenException('Only admins can change user roles');
     }
 
+    if (dto.status !== undefined && callerRole !== 'admin') {
+      throw new ForbiddenException('Only admins can change user status');
+    }
+
     const user = await this.prisma.user.update({
       where: { id },
       data: dto,
@@ -104,7 +108,7 @@ export class UsersService {
     await this.prisma.teamMembership.deleteMany({ where: { userId: id } });
     await this.prisma.mcpToken.deleteMany({ where: { userId: id } });
 
-    return this.prisma.user.delete({ where: { id } });
+    return this.excludePassword(await this.prisma.user.delete({ where: { id } }));
   }
 
 

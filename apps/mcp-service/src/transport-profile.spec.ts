@@ -74,7 +74,7 @@ describe("MCP transport profiles", () => {
     try {
       const listed = await client.listTools();
 
-      expect(listed.tools).toHaveLength(54);
+      expect(listed.tools).toHaveLength(55);
     } finally {
       await client.close();
       await server.close();

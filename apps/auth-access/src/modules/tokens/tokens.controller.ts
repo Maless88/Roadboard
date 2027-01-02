@@ -7,8 +7,11 @@ import {
   Body,
   Query,
   Inject,
+  UseGuards,
 } from '@nestjs/common';
+import { AuthGuard } from '../../common/auth.guard';
 import { FindByUserQueryDto } from '../../common/query.dto';
+import { CurrentUser, type RequestUser } from '../../common/user.decorator';
 import { TokensService } from './tokens.service';
 import { CreateTokenDto } from './create-token.dto';
 import { ValidateTokenDto } from './validate-token.dto';
@@ -20,17 +23,19 @@ export class TokensController {
   constructor(@Inject(TokensService) private readonly tokensService: TokensService) {}
 
 
+  @UseGuards(AuthGuard)
   @Post()
-  create(@Body() dto: CreateTokenDto) {
+  create(@Body() dto: CreateTokenDto, @CurrentUser() user: RequestUser) {
 
-    return this.tokensService.create(dto);
+    return this.tokensService.create(dto, user.userId);
   }
 
 
+  @UseGuards(AuthGuard)
   @Get()
-  findByUser(@Query() query: FindByUserQueryDto) {
+  findByUser(@Query() query: FindByUserQueryDto, @CurrentUser() user: RequestUser) {
 
-    return this.tokensService.findByUser(query.userId);
+    return this.tokensService.findByUser(query.userId, user.userId);
   }
 
 
@@ -41,9 +46,10 @@ export class TokensController {
   }
 
 
+  @UseGuards(AuthGuard)
   @Delete(':id')
-  revoke(@Param('id') id: string) {
+  revoke(@Param('id') id: string, @CurrentUser() user: RequestUser) {
 
-    return this.tokensService.revoke(id);
+    return this.tokensService.revoke(id, user.userId);
   }
 }

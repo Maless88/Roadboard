@@ -1,6 +1,7 @@
 import { ConflictException, Inject, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { createPersonalTeam, PrismaClient } from '@roadboard/database';
 import { hashPassword, verifyPassword, generateToken, hashToken } from '@roadboard/auth';
+import { UserStatus } from '@roadboard/domain';
 import { applyDemoSeed } from '@roadboard/demo-seed';
 import { GraphDbClient } from '@roadboard/graph-db';
 import { LoginDto } from './login.dto';
@@ -30,7 +31,7 @@ export class AuthService {
 
     const valid = await verifyPassword(dto.password, user.password);
 
-    if (!valid) {
+    if (!valid || user.status !== UserStatus.ACTIVE) {
       throw new UnauthorizedException('Invalid credentials');
     }
 

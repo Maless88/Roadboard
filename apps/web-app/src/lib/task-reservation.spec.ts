@@ -180,3 +180,90 @@ describe('withToast with a rejected action', () => {
     expect(showToast).not.toHaveBeenCalled();
   });
 });
+
+
+describe('task ids in the address', () => {
+
+  const IDS = ['T', 'T#2', 'T?x=1', 'T/x', 'T%232'];
+
+
+  describe.each([
+    { name: 'updateTaskStatus', suffix: [], send: (id: string) => updateTaskStatus('session', id, 'done', null) },
+    { name: 'deleteTask', suffix: [], send: (id: string) => deleteTask('session', id, null) },
+    { name: 'forceReleaseTask', suffix: ['reservation', 'force'], send: (id: string) => forceReleaseTask('session', id, 'since') },
+  ])('$name', ({ name, suffix, send }) => {
+
+    it.each(IDS)('sends %s as one path segment', async (id) => {
+
+      const fetchMock = respond(204);
+      vi.stubGlobal('fetch', fetchMock);
+
+      await send(id);
+
+      const url = new URL(fetchMock.mock.calls[0]![0]);
+      const [empty, root, segment, ...rest] = url.pathname.split('/');
+
+      expect([url.hash, url.search, empty, root]).toEqual(['', '', '', 'tasks']);
+      expect(decodeURIComponent(segment!)).toBe(id);
+      expect(rest).toEqual(suffix);
+    });
+
+
+    it.each(['.', '..'])('refuses %s', async (id) => {
+
+      const fetchMock = respond(204);
+      vi.stubGlobal('fetch', fetchMock);
+
+      if (name === 'forceReleaseTask') {
+        expect(await send(id)).toBe('failed');
+      } else {
+        await expect(send(id)).rejects.toThrow();
+      }
+
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
+
+  it('releases, changes and deletes only the named task', async () => {
+
+    const initial = { status: 'todo', reserved: true };
+    const tasks = new Map([['T', { ...initial }], ['T#2', { ...initial }]]);
+
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+
+      const match = /^\/tasks\/([^/]+)(\/reservation\/force)?$/.exec(new URL(url).pathname);
+      const id = match ? decodeURIComponent(match[1]!) : '';
+      const task = tasks.get(id);
+
+      if (!task) {
+        return new Response(null, { status: 404 });
+      }
+
+      if (match![2] && init.method === 'DELETE') {
+        task.reserved = false;
+      } else if (init.method === 'DELETE') {
+        tasks.delete(id);
+      } else if (init.method === 'PATCH') {
+        task.status = (JSON.parse(init.body as string) as { status: string }).status;
+      }
+
+      return new Response(null, { status: 204 });
+    }));
+
+    await forceReleaseTask('session', 'T#2', 'since');
+
+    expect(tasks.get('T#2')).toEqual({ ...initial, reserved: false });
+    expect(tasks.get('T')).toEqual(initial);
+
+    await updateTaskStatus('session', 'T#2', 'done', null);
+
+    expect(tasks.get('T#2')).toEqual({ status: 'done', reserved: false });
+    expect(tasks.get('T')).toEqual(initial);
+
+    await deleteTask('session', 'T#2', null);
+
+    expect(tasks.has('T#2')).toBe(false);
+    expect(tasks.get('T')).toEqual(initial);
+  });
+});

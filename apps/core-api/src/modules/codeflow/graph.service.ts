@@ -157,7 +157,7 @@ export class GraphService {
     }>(
       `MATCH (n {projectId: $projectId})
        WHERE n.id IN $nodeIds AND NOT n:Link AND NOT n:Annotation
-       OPTIONAL MATCH (a:Annotation)-[:ANNOTATES]->(n)
+       OPTIONAL MATCH (a:Annotation {projectId: $projectId})-[:ANNOTATES]->(n)
        WITH n, a
        ORDER BY a.createdAt DESC
        WITH n, collect({ content: a.content, createdAt: a.createdAt })[0..3] AS annotationsPreview
@@ -173,7 +173,7 @@ export class GraphService {
     );
 
     return {
-      links: records.map((l) => ({
+      links: records.filter((l) => nodeRecords.some((n) => n.id === l.nodeId)).map((l) => ({
         id: l.id,
         nodeId: l.nodeId,
         entityType: l.entityType,
@@ -230,11 +230,11 @@ export class GraphService {
     const nodesCypher = `MATCH (n {projectId: $projectId})
 WHERE NOT n:Link AND NOT n:Annotation
   AND (n.isCurrent IS NULL OR n.isCurrent = true)
-OPTIONAL MATCH (lTask:Link {entityType: 'task'})-[:LINKED_TO]->(n)
+OPTIONAL MATCH (lTask:Link {entityType: 'task', projectId: $projectId})-[:LINKED_TO]->(n)
 WITH n, count(DISTINCT lTask) AS taskCount
-OPTIONAL MATCH (lDec:Link {entityType: 'decision'})-[:LINKED_TO]->(n)
+OPTIONAL MATCH (lDec:Link {entityType: 'decision', projectId: $projectId})-[:LINKED_TO]->(n)
 WITH n, taskCount, count(DISTINCT lDec) AS decisionCount
-OPTIONAL MATCH (a:Annotation)-[:ANNOTATES]->(n)
+OPTIONAL MATCH (a:Annotation {projectId: $projectId})-[:ANNOTATES]->(n)
 WITH n, taskCount, decisionCount, count(DISTINCT a) AS annotationCount
 RETURN n.id AS id,
        n.type AS type,
@@ -253,6 +253,7 @@ ORDER BY id`;
     const edgesCypher = `MATCH (a {projectId: $projectId})-[r]->(b {projectId: $projectId})
 WHERE type(r) <> 'LINKED_TO' AND type(r) <> 'ANNOTATES'
   AND r.id IS NOT NULL
+  AND coalesce(r.projectId, $projectId) = $projectId
   AND (a.isCurrent IS NULL OR a.isCurrent = true)
   AND (b.isCurrent IS NULL OR b.isCurrent = true)
 RETURN r.id AS id,
@@ -428,6 +429,7 @@ ORDER BY id`;
 
   private async updateNodeInMemgraph(
     id: string,
+    projectId: string,
     data: Record<string, unknown>,
   ): Promise<{
     id: string; projectId: string; type: string | null; name: string | null;
@@ -444,7 +446,7 @@ ORDER BY id`;
       metadata: unknown; ownerUserId: string | null; ownerTeamId: string | null;
       isManual: boolean | null; isCurrent: boolean | null; updatedAt: string;
     }>(
-      `MATCH (n {id: $id})
+      `MATCH (n {id: $id, projectId: $projectId})
        WHERE NOT n:Link AND NOT n:Annotation
        SET n.name = coalesce($name, n.name),
            n.description = $description,
@@ -467,6 +469,7 @@ ORDER BY id`;
               n.updatedAt AS updatedAt`,
       {
         id,
+        projectId,
         name: (data['name'] as string | undefined) ?? null,
         description: (data['description'] as string | null | undefined) ?? null,
         domainGroup: (data['domainGroup'] as string | null | undefined) ?? null,
@@ -526,7 +529,7 @@ ORDER BY id`;
     // relationship, and raise NotFoundException when either endpoint is absent
     // — preserving the FK-violation semantics of the prior Prisma path.
     const records = await graph.run<{ created: number }>(
-      `MATCH (a {id: $fromId}), (b {id: $toId})
+      `MATCH (a {id: $fromId, projectId: $projectId}), (b {id: $toId, projectId: $projectId})
        MERGE (a)-[r:${relType} {id: $id}]->(b)
        SET r.projectId = $projectId,
            r.weight = $weight,
@@ -565,26 +568,26 @@ ORDER BY id`;
    * Reads an edge from Memgraph for the delete guard/audit metadata path.
    * Returns null when the relationship does not exist (caller raises 404).
    */
-  private async getEdgeFromMemgraph(id: string): Promise<{
-    id: string; projectId: string; fromNodeId: string; toNodeId: string;
+  private async getEdgeFromMemgraph(id: string, projectId: string): Promise<{
+    id: string; projectId: string; fromNodeId: string | null; toNodeId: string | null;
     edgeType: string; isManual: boolean;
   } | null> {
 
     const graph = this.requireGraph();
 
     const records = await graph.run<{
-      id: string; projectId: string; fromNodeId: string; toNodeId: string;
+      id: string; projectId: string; fromNodeId: string | null; toNodeId: string | null;
       edgeType: string; isManual: boolean | null;
     }>(
-      `MATCH (a)-[r {id: $id}]->(b)
+      `MATCH (a)-[r {id: $id, projectId: $projectId}]->(b)
        RETURN r.id AS id,
               r.projectId AS projectId,
-              a.id AS fromNodeId,
-              b.id AS toNodeId,
+              CASE WHEN a.projectId = $projectId THEN a.id END AS fromNodeId,
+              CASE WHEN b.projectId = $projectId THEN b.id END AS toNodeId,
               coalesce(r.edgeType, toLower(type(r))) AS edgeType,
               coalesce(r.isManual, false) AS isManual
        LIMIT 1`,
-      { id },
+      { id, projectId },
       { mode: 'read' },
     );
 
@@ -675,26 +678,27 @@ ORDER BY id`;
    * Reads a link from Memgraph for the delete guard/audit metadata path.
    * Returns null when the link node does not exist (caller raises 404).
    */
-  private async getLinkFromMemgraph(id: string): Promise<{
-    id: string; projectId: string; nodeId: string; entityType: string;
+  private async getLinkFromMemgraph(id: string, projectId: string): Promise<{
+    id: string; projectId: string; nodeId: string | null; entityType: string;
     entityId: string; linkType: string;
   } | null> {
 
     const graph = this.requireGraph();
 
     const records = await graph.run<{
-      id: string; projectId: string; nodeId: string; entityType: string;
+      id: string; projectId: string; nodeId: string | null; entityType: string;
       entityId: string; linkType: string;
     }>(
-      `MATCH (l:Link {id: $id})
+      `MATCH (l:Link {id: $id, projectId: $projectId})
+       OPTIONAL MATCH (n {id: l.nodeId, projectId: $projectId})
        RETURN l.id AS id,
               l.projectId AS projectId,
-              l.nodeId AS nodeId,
+              n.id AS nodeId,
               l.entityType AS entityType,
               l.entityId AS entityId,
               l.linkType AS linkType
        LIMIT 1`,
-      { id },
+      { id, projectId },
       { mode: 'read' },
     );
 
@@ -780,6 +784,7 @@ ORDER BY id`;
        OPTIONAL MATCH (a {projectId: $pid})-[r]->(b {projectId: $pid})
        WHERE type(r) <> 'LINKED_TO' AND type(r) <> 'ANNOTATES'
          AND r.id IS NOT NULL
+         AND coalesce(r.projectId, $pid) = $pid
        RETURN nodeCount, count(DISTINCT r) AS edgeCount`,
       { pid: projectId },
       { mode: 'read' },
@@ -798,9 +803,9 @@ ORDER BY id`;
   }
 
 
-  async getNode(id: string): Promise<unknown> {
+  async getNode(id: string, projectId: string): Promise<unknown> {
 
-    const node = await this.getNodeFromMemgraph(id);
+    const node = await this.getNodeFromMemgraph(id, projectId);
 
     if (!node) {
       throw new NotFoundException(`ArchitectureNode ${id} not found`);
@@ -821,23 +826,23 @@ ORDER BY id`;
    * Shape matches the previous Prisma `findUnique({ include })` result so the
    * REST contract is unchanged.
    */
-  private async getNodeFromMemgraph(id: string): Promise<Record<string, unknown> | null> {
+  private async getNodeFromMemgraph(id: string, projectId: string): Promise<Record<string, unknown> | null> {
 
     const graph = this.requireGraph();
 
     // Use explicit projections — RETURN n gives a Neo4j Node object (properties
     // under .properties), not a plain record, so { ...n } would lose all fields.
     // collect({...}) in WITH is supported; list comprehensions are not in Memgraph 2.18.
-    const cypher = `MATCH (n {id: $id})
+    const cypher = `MATCH (n {id: $id, projectId: $projectId})
 WHERE NOT n:Link AND NOT n:Annotation
-OPTIONAL MATCH (l:Link)-[:LINKED_TO]->(n)
+OPTIONAL MATCH (l:Link {projectId: $projectId})-[:LINKED_TO]->(n)
 WITH n,
   collect(DISTINCT {
     id: l.id, projectId: l.projectId, nodeId: l.nodeId,
     entityType: l.entityType, entityId: l.entityId,
     linkType: l.linkType, note: l.note
   }) AS links
-OPTIONAL MATCH (a:Annotation)-[:ANNOTATES]->(n)
+OPTIONAL MATCH (a:Annotation {projectId: $projectId})-[:ANNOTATES]->(n)
 WITH n, links,
   collect(DISTINCT {
     id: a.id, projectId: a.projectId, nodeId: a.nodeId, content: a.content
@@ -860,7 +865,7 @@ RETURN
 LIMIT 1`;
 
     const records = await graph.run<Record<string, unknown>>(
-      cypher, { id }, { mode: 'read' },
+      cypher, { id, projectId }, { mode: 'read' },
     );
 
     if (records.length === 0 || !records[0].id) return null;
@@ -869,9 +874,9 @@ LIMIT 1`;
   }
 
 
-  async updateNode(id: string, dto: UpdateNodeDto, user: AuthUser): Promise<unknown> {
+  async updateNode(id: string, projectId: string, dto: UpdateNodeDto, user: AuthUser): Promise<unknown> {
 
-    const existing = await this.getNode(id) as {
+    const existing = await this.getNode(id, projectId) as {
       id: string; projectId: string; name: string;
       description: string | null; domainGroup: string | null;
       ownerUserId: string | null; ownerTeamId: string | null;
@@ -890,7 +895,7 @@ LIMIT 1`;
       data['domainGroupId'] = dto.domainGroupId ?? null;
     }
 
-    const updated = await this.updateNodeInMemgraph(id, data) as { id: string; projectId: string };
+    const updated = await this.updateNodeInMemgraph(id, projectId, data) as { id: string; projectId: string };
 
     const changedFields: Record<string, { from: unknown; to: unknown }> = {};
     const trackedKeys = ['name', 'description', 'domainGroup', 'ownerUserId', 'ownerTeamId', 'domainGroupId'] as const;
@@ -917,9 +922,9 @@ LIMIT 1`;
   }
 
 
-  async deleteNode(id: string, user: AuthUser): Promise<unknown> {
+  async deleteNode(id: string, projectId: string, user: AuthUser): Promise<unknown> {
 
-    const node = await this.getNode(id) as { id: string; isManual: boolean; projectId: string; name: string; type: string };
+    const node = await this.getNode(id, projectId) as { id: string; isManual: boolean; projectId: string; name: string; type: string };
 
     if (!node.isManual) {
       throw new Error('Cannot delete auto-generated nodes; set isCurrent=false via rescan');
@@ -953,9 +958,9 @@ LIMIT 1`;
   }
 
 
-  async deleteEdge(id: string, user: AuthUser): Promise<unknown> {
+  async deleteEdge(id: string, projectId: string, user: AuthUser): Promise<unknown> {
 
-    const edge = await this.getEdgeFromMemgraph(id);
+    const edge = await this.getEdgeFromMemgraph(id, projectId);
 
     if (!edge) {
       throw new NotFoundException(`ArchitectureEdge ${id} not found`);
@@ -969,8 +974,8 @@ LIMIT 1`;
     const deleted = { id: edge.id, projectId: edge.projectId };
 
     await this.audit.recordForUser(user, 'edge.deleted', 'architecture_edge', edge.id, edge.projectId, {
-      fromNodeId: edge.fromNodeId,
-      toNodeId: edge.toNodeId,
+      ...(edge.fromNodeId && { fromNodeId: edge.fromNodeId }),
+      ...(edge.toNodeId && { toNodeId: edge.toNodeId }),
       edgeType: edge.edgeType,
     });
 
@@ -982,7 +987,7 @@ LIMIT 1`;
 
   async createLink(nodeId: string, projectId: string, dto: CreateLinkDto, user: AuthUser) {
 
-    await this.getNode(nodeId);
+    await this.getNode(nodeId, projectId);
 
     const link = await this.createLinkInMemgraph(nodeId, projectId, dto, user);
 
@@ -997,9 +1002,9 @@ LIMIT 1`;
   }
 
 
-  async listLinks(nodeId: string) {
+  async listLinks(nodeId: string, projectId: string) {
 
-    await this.getNode(nodeId);
+    await this.getNode(nodeId, projectId);
 
     const graph = this.requireGraph();
 
@@ -1007,7 +1012,7 @@ LIMIT 1`;
       id: string; nodeId: string; projectId: string; entityType: string;
       entityId: string; linkType: string; note: string | null; createdAt: string | null;
     }>(
-      `MATCH (l:Link {nodeId: $nodeId})
+      `MATCH (l:Link {nodeId: $nodeId, projectId: $projectId})
        RETURN l.id AS id,
               l.nodeId AS nodeId,
               l.projectId AS projectId,
@@ -1017,15 +1022,15 @@ LIMIT 1`;
               l.note AS note,
               l.createdAt AS createdAt
        ORDER BY l.createdAt DESC`,
-      { nodeId },
+      { nodeId, projectId },
       { mode: 'read' },
     );
   }
 
 
-  async deleteLink(id: string, user: AuthUser) {
+  async deleteLink(id: string, projectId: string, user: AuthUser) {
 
-    const link = await this.getLinkFromMemgraph(id);
+    const link = await this.getLinkFromMemgraph(id, projectId);
 
     if (!link) {
       throw new NotFoundException(`ArchitectureLink ${id} not found`);
@@ -1035,7 +1040,7 @@ LIMIT 1`;
     const deleted = { id: link.id, projectId: link.projectId };
 
     await this.audit.recordForUser(user, 'link.deleted', 'architecture_link', link.id, link.projectId, {
-      nodeId: link.nodeId,
+      ...(link.nodeId && { nodeId: link.nodeId }),
       entityType: link.entityType,
       entityId: link.entityId,
       linkType: link.linkType,
@@ -1049,7 +1054,7 @@ LIMIT 1`;
 
   async createAnnotation(nodeId: string, projectId: string, dto: CreateAnnotationDto, user: AuthUser) {
 
-    await this.getNode(nodeId);
+    await this.getNode(nodeId, projectId);
 
     const ann = await this.createAnnotationInMemgraph(nodeId, projectId, dto, user);
 
@@ -1083,9 +1088,9 @@ LIMIT 1`;
     const nodesCypher = `MATCH (n {projectId: $projectId})
 WHERE NOT n:Link AND NOT n:Annotation
   AND (n.isCurrent IS NULL OR n.isCurrent = true)
-OPTIONAL MATCH (l:Link)-[:LINKED_TO]->(n)
+OPTIONAL MATCH (l:Link {projectId: $projectId})-[:LINKED_TO]->(n)
 WITH n, count(DISTINCT l) AS linkCount
-OPTIONAL MATCH (a:Annotation)-[:ANNOTATES]->(n)
+OPTIONAL MATCH (a:Annotation {projectId: $projectId})-[:ANNOTATES]->(n)
 WITH n, linkCount, collect(DISTINCT a.content) AS annotationContents
 RETURN n.id AS id,
        n.type AS type,
@@ -1099,6 +1104,7 @@ ORDER BY id`;
     const edgesCypher = `MATCH (a {projectId: $projectId})-[r]->(b {projectId: $projectId})
 WHERE type(r) <> 'LINKED_TO' AND type(r) <> 'ANNOTATES'
   AND r.id IS NOT NULL
+  AND coalesce(r.projectId, $projectId) = $projectId
   AND (a.isCurrent IS NULL OR a.isCurrent = true)
   AND (b.isCurrent IS NULL OR b.isCurrent = true)
 RETURN a.id AS fromNodeId,
@@ -1108,8 +1114,8 @@ RETURN a.id AS fromNodeId,
     const topImpactCypher = `MATCH (target {projectId: $projectId})
 WHERE NOT target:Link AND NOT target:Annotation
   AND (target.isCurrent IS NULL OR target.isCurrent = true)
-OPTIONAL MATCH (src)-[:DEPENDS_ON]->(target)
-WHERE src.projectId = $projectId
+OPTIONAL MATCH (src)-[r:DEPENDS_ON]->(target)
+WHERE src.projectId = $projectId AND coalesce(r.projectId, $projectId) = $projectId
 WITH target, count(src) AS directDependants
 WHERE directDependants > 0
 RETURN target.id AS nodeId,
@@ -1199,12 +1205,13 @@ ORDER BY id`;
     const edgesCypher = `MATCH (a {projectId: $projectId})-[r]->(b {projectId: $projectId})
 WHERE type(r) <> 'LINKED_TO' AND type(r) <> 'ANNOTATES'
   AND r.id IS NOT NULL
+  AND coalesce(r.projectId, $projectId) = $projectId
   AND (a.isCurrent IS NULL OR a.isCurrent = true)
   AND (b.isCurrent IS NULL OR b.isCurrent = true)
 RETURN a.id AS fromNodeId, b.id AS toNodeId,
        coalesce(r.edgeType, toLower(type(r))) AS edgeType`;
 
-    const annotationsCypher = `MATCH (a:Annotation {projectId: $projectId})-[:ANNOTATES]->(n)
+    const annotationsCypher = `MATCH (a:Annotation {projectId: $projectId})-[:ANNOTATES]->(n {projectId: $projectId})
 RETURN a.nodeId AS nodeId, a.content AS content,
        a.createdAt AS createdAt, n.name AS nodeName
 ORDER BY a.createdAt DESC
@@ -1268,8 +1275,8 @@ LIMIT 10`;
 
     const cypher = `MATCH (target)
 WHERE target.projectId = $projectId
-OPTIONAL MATCH (src)-[:DEPENDS_ON]->(target)
-WHERE src.projectId = $projectId
+OPTIONAL MATCH (src)-[r:DEPENDS_ON]->(target)
+WHERE src.projectId = $projectId AND coalesce(r.projectId, $projectId) = $projectId
 WITH target, count(src) AS directDependants
 ORDER BY directDependants DESC
 LIMIT 5
@@ -1303,7 +1310,7 @@ RETURN target.id AS nodeId, target.name AS name, target.type AS type, directDepe
 
   async getImpact(nodeId: string, projectId: string): Promise<unknown> {
 
-    const node = await this.getNode(nodeId) as { id: string; type: string; name: string; path: string | null };
+    const node = await this.getNode(nodeId, projectId) as { id: string; type: string; name: string; path: string | null };
 
     return this.getImpactFromMemgraph(node, projectId);
   }
@@ -1323,9 +1330,11 @@ RETURN target.id AS nodeId, target.name AS name, target.type AS type, directDepe
    *   - indirect = hops == 2
    *   - remote   = hops >= 3 (depth capped at 10)
    *
-   * Self-loops are excluded by `impacted.id <> target.id`. Project scoping
-   * via `impacted.projectId = $projectId`. Min-hop selection guarantees
-   * each impacted node appears in exactly one bucket.
+   * Self-loops are excluded by `impacted.id <> target.id`. Every node
+   * of the path belongs to the project, and every relation has its `projectId`
+   * equal to the project or missing: the filter inside the expansion stops the
+   * walk at any other element. Min-hop selection guarantees each impacted node
+   * appears in exactly one bucket.
    */
   private async getImpactFromMemgraph(
     node: { id: string; type: string; name: string; path: string | null },
@@ -1384,8 +1393,8 @@ RETURN target.id AS nodeId, target.name AS name, target.type AS type, directDepe
   buildImpactCypher(): string {
     // NOTE: `hops` is a reserved word in Memgraph's openCypher dialect (cannot
     // be used as an alias). We use `hopCount` instead.
-    return `MATCH (target {id: $nodeId})
-MATCH p = (impacted)-[:DEPENDS_ON *1..10]->(target)
+    return `MATCH (target {id: $nodeId, projectId: $projectId})
+MATCH p = (impacted)-[:DEPENDS_ON *1..10 (r, n | coalesce(r.projectId, $projectId) = $projectId AND n.projectId = $projectId)]->(target)
 WHERE impacted.id <> $nodeId
   AND impacted.projectId = $projectId
 WITH impacted, min(size(p)) AS hopCount

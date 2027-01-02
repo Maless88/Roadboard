@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -6,6 +7,16 @@ import {
 } from '@nestjs/common';
 import { PrismaClient } from '@roadboard/database';
 import { hashToken } from '@roadboard/auth';
+import { UserStatus } from '@roadboard/domain';
+
+
+const PUBLIC_FIELDS = {
+  id: true,
+  userId: true,
+  expiresAt: true,
+  createdAt: true,
+  revokedAt: true,
+} as const;
 
 
 @Injectable()
@@ -35,6 +46,10 @@ export class SessionsService {
       throw new UnauthorizedException('Session has expired');
     }
 
+    if (session.user.status !== UserStatus.ACTIVE) {
+      throw new UnauthorizedException('User account disabled');
+    }
+
     return {
       sessionId: session.id,
       userId: session.userId,
@@ -48,16 +63,21 @@ export class SessionsService {
   }
 
 
-  async findByUser(userId: string) {
+  async findByUser(userId: string, callerId: string) {
+
+    if (userId !== callerId) {
+      throw new ForbiddenException('You can only list your own sessions');
+    }
 
     return this.prisma.session.findMany({
       where: { userId },
+      select: PUBLIC_FIELDS,
       orderBy: { createdAt: 'desc' },
     });
   }
 
 
-  async revoke(id: string) {
+  async revoke(id: string, callerId: string) {
 
     const session = await this.prisma.session.findUnique({
       where: { id },
@@ -67,9 +87,14 @@ export class SessionsService {
       throw new NotFoundException(`Session ${id} not found`);
     }
 
+    if (session.userId !== callerId) {
+      throw new ForbiddenException('You can only revoke your own sessions');
+    }
+
     return this.prisma.session.update({
       where: { id },
       data: { revokedAt: new Date() },
+      select: PUBLIC_FIELDS,
     });
   }
 }

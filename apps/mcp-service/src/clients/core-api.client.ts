@@ -13,6 +13,19 @@ const AUTH_URL = `http://${AUTH_ACCESS_HOST}:${AUTH_ACCESS_PORT}`;
 const RESERVATION_ERRORS: unknown[] = ["TASK_RESERVED", "TASK_NOT_RESERVED", "TASK_CLOSED"];
 
 
+// URL parsers drop "." and ".." segments even when encoded, so they cannot name a task.
+function taskUrl(taskId: string): string {
+
+  const segment = encodeURIComponent(taskId);
+
+  if (segment === "." || segment === "..") {
+    throw new Error("Invalid task id");
+  }
+
+  return `${BASE_URL}/tasks/${segment}`;
+}
+
+
 export interface ToolApprovalState {
   id: string;
   status: "pending" | "approved" | "denied" | "expired";
@@ -153,7 +166,7 @@ export class CoreApiClient {
 
   async getTask(taskId: string): Promise<unknown> {
 
-    const res = await fetch(`${BASE_URL}/tasks/${encodeURIComponent(taskId)}`, {
+    const res = await fetch(taskUrl(taskId), {
       headers: this.headers(),
     });
 
@@ -288,7 +301,7 @@ export class CoreApiClient {
       body.completionNotes = completionNotes;
     }
 
-    const res = await fetch(`${BASE_URL}/tasks/${taskId}`, {
+    const res = await fetch(taskUrl(taskId), {
       method: "PATCH",
       headers: this.headers(),
       body: JSON.stringify(body),
@@ -311,7 +324,7 @@ export class CoreApiClient {
     dueDate?: string;
   }): Promise<unknown> {
 
-    const res = await fetch(`${BASE_URL}/tasks/${taskId}`, {
+    const res = await fetch(taskUrl(taskId), {
       method: "PATCH",
       headers: this.headers(),
       body: JSON.stringify(data),
@@ -327,7 +340,7 @@ export class CoreApiClient {
 
   async deleteTask(taskId: string): Promise<{ ok: true; taskId: string }> {
 
-    const res = await fetch(`${BASE_URL}/tasks/${taskId}`, {
+    const res = await fetch(taskUrl(taskId), {
       method: "DELETE",
       headers: { Authorization: `Bearer ${this.token}` },
     });
@@ -342,7 +355,7 @@ export class CoreApiClient {
 
   async claimTask(taskId: string, agentLabel: string): Promise<unknown> {
 
-    const res = await fetch(`${BASE_URL}/tasks/${encodeURIComponent(taskId)}/reservation`, {
+    const res = await fetch(`${taskUrl(taskId)}/reservation`, {
       method: "POST",
       headers: this.headers(),
       body: JSON.stringify({ agentLabel }),
@@ -358,7 +371,7 @@ export class CoreApiClient {
 
   async releaseTask(taskId: string, agentLabel: string): Promise<{ ok: true; taskId: string }> {
 
-    const res = await fetch(`${BASE_URL}/tasks/${encodeURIComponent(taskId)}/reservation`, {
+    const res = await fetch(`${taskUrl(taskId)}/reservation`, {
       method: "DELETE",
       headers: this.headers(),
       body: JSON.stringify({ agentLabel }),
@@ -626,6 +639,28 @@ export class CoreApiClient {
     const impact = impactRes.ok ? await impactRes.json() : null;
 
     return { node, impact };
+  }
+
+
+  async getChangeImpact(
+    projectId: string,
+    nodeId: string,
+  ): Promise<{ direct: unknown[]; indirect: unknown[]; remote: unknown[] }> {
+
+    const res = await fetch(
+      `${BASE_URL}/projects/${encodeURIComponent(projectId)}/codeflow/graph/nodes/${encodeURIComponent(nodeId)}/impact`,
+      { headers: this.headers() },
+    );
+
+    if (!res.ok) {
+      const reasons: Record<number, string> = {
+        403: " (access to this project denied)",
+        404: " (node not found)",
+      };
+      throw new Error(`core-api getChangeImpact failed: ${res.status}${reasons[res.status] ?? ""}`);
+    }
+
+    return (await res.json()) as { direct: unknown[]; indirect: unknown[]; remote: unknown[] };
   }
 
 

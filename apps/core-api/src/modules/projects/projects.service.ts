@@ -71,7 +71,7 @@ export class ProjectsService {
   }
 
 
-  async create(dto: CreateProjectDto, user?: AuthUser) {
+  async create(dto: CreateProjectDto, user?: AuthUser, authorization?: string) {
 
     const ownerTeamId = await this.resolveOwnerTeamId(dto);
     const createdByUserId = user?.userId;
@@ -82,7 +82,7 @@ export class ProjectsService {
 
     // The permission check comes first.
     if (existing && user) {
-      await assertProjectGrant(user.userId, existing.id, GrantType.PROJECT_WRITE);
+      await assertProjectGrant(user.userId, existing.id, GrantType.PROJECT_WRITE, authorization);
     }
 
     if (existing && existing.ownerTeamId !== ownerTeamId) {

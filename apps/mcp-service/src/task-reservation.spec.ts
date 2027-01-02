@@ -225,3 +225,104 @@ describe('reservation on reads', () => {
     expect(urgent[0]).not.toHaveProperty('reservation');
   });
 });
+
+
+describe('task ids in the address', () => {
+
+  const IDS = ['T', 'T#2', 'T?x=1', 'T/x', 'T%232'];
+
+
+  function expectSegment(url: string, id: string, suffix: string[]) {
+
+    const parsed = new URL(url);
+    const [empty, root, segment, ...rest] = parsed.pathname.split('/');
+
+    expect([parsed.hash, parsed.search, empty, root]).toEqual(['', '', '', 'tasks']);
+    expect(decodeURIComponent(segment!)).toBe(id);
+    expect(rest).toEqual(suffix);
+  }
+
+
+  describe.each(WRITES)('%s', (name, args) => {
+
+    const suffix = name === 'claim_task' || name === 'release_task' ? ['reservation'] : [];
+
+
+    it.each(IDS)('sends %s as one path segment', async (id) => {
+
+      const fetchMock = stubFetch(200, {});
+
+      await call(name, { ...args, taskId: id });
+
+      expectSegment(sent(fetchMock).url, id, suffix);
+    });
+
+
+    it.each(['.', '..'])('refuses %s', async (id) => {
+
+      const fetchMock = stubFetch(200, {});
+
+      const result = await call(name, { ...args, taskId: id });
+
+      expect(result.isError).toBe(true);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
+
+  it.each(IDS)('getTask sends %s as one path segment', async (id) => {
+
+    const fetchMock = stubFetch(200, {});
+
+    await new CoreApiClient('tok').getTask(id);
+
+    expectSegment((fetchMock.mock.calls[0] as unknown as [string])[0], id, []);
+  });
+
+
+  it.each(['.', '..'])('getTask refuses %s', async (id) => {
+
+    const fetchMock = stubFetch(200, {});
+
+    await expect(new CoreApiClient('tok').getTask(id)).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+
+  it('changes and deletes only the named task', async () => {
+
+    const initial = { status: 'todo', reserved: true };
+    const tasks = new Map([['T', { ...initial }], ['T#2', { ...initial }]]);
+
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+
+      const match = /^\/tasks\/([^/]+)$/.exec(new URL(url).pathname);
+      const id = match ? decodeURIComponent(match[1]!) : '';
+      const task = tasks.get(id);
+
+      if (!task) {
+        return new Response(null, { status: 404 });
+      }
+
+      if (init.method === 'PATCH') {
+        task.status = (JSON.parse(init.body as string) as { status: string }).status;
+      }
+
+      if (init.method === 'DELETE') {
+        tasks.delete(id);
+      }
+
+      return new Response('{}', { status: 200 });
+    }));
+
+    await call('update_task_status', { taskId: 'T#2', status: 'done' });
+
+    expect(tasks.get('T#2')).toEqual({ ...initial, status: 'done' });
+    expect(tasks.get('T')).toEqual(initial);
+
+    await call('delete_task', { taskId: 'T#2' });
+
+    expect(tasks.has('T#2')).toBe(false);
+    expect(tasks.get('T')).toEqual(initial);
+  });
+});

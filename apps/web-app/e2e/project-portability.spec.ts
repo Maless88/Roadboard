@@ -5,7 +5,7 @@ import path from 'node:path';
 
 
 // Env: E2E_PORTABLE_PASSWORD (required), E2E_CORE_URL / E2E_AUTH_URL (defaults: isolated stack),
-// E2E_ADMIN_USERNAME + E2E_ADMIN_PASSWORD (optional: lets afterAll delete the test user).
+// E2E_ADMIN_USERNAME + E2E_ADMIN_PASSWORD (optional: lets afterAll delete the test users).
 const CORE = process.env.E2E_CORE_URL ?? 'http://127.0.0.1:13001';
 const AUTH = process.env.E2E_AUTH_URL ?? 'http://127.0.0.1:13002';
 const PASSWORD = process.env.E2E_PORTABLE_PASSWORD ?? '';
@@ -17,6 +17,7 @@ const DUPLICATE_KEY_FILE = path.resolve(
 
 const suffix = Date.now().toString(36);
 const username = `e2e-portable-${suffix}`;
+const secondUsername = `e2e-portable-2-${suffix}`;
 const inactiveTeamName = `E2E Inactive ${suffix}`;
 const sourceName = `E2E Portable ${suffix}`;
 
@@ -28,6 +29,9 @@ let userId = '';
 let personalTeamName = '';
 let personalTeamId = '';
 let inactiveTeamId = '';
+let secondToken = '';
+let secondUserId = '';
+let secondPersonalTeamId = '';
 let sourceProjectId = '';
 const phaseTitles = [`Phase A ${suffix}`, `Phase B ${suffix}`];
 const taskTitles = [`Task 1 ${suffix}`, `Task 2 ${suffix}`, `Task 3 ${suffix}`];
@@ -94,9 +98,25 @@ test.describe('Project portability', () => {
     inactiveTeamId = inactiveTeam.id;
 
     const memberships = (await call('GET', AUTH, `/memberships?teamId=${inactiveTeamId}`)) as unknown as Json[];
-    const own = memberships.find((m) => m.userId === userId)
-      ?? (await call('POST', AUTH, '/memberships', { teamId: inactiveTeamId, userId }));
+    const own = memberships.find((m) => m.userId === userId) as Json;
 
+    // A team keeps one active admin, so a second user takes that role first.
+    const second = await call('POST', AUTH, '/auth/register', {
+      username: secondUsername,
+      displayName: `E2E Portable 2 ${suffix}`,
+      email: `${secondUsername}@example.test`,
+      password: PASSWORD,
+      seedDemoProject: false,
+    }, '');
+
+    secondToken = second.token;
+    secondUserId = second.userId;
+
+    const theirs = (await call('GET', AUTH, `/memberships?userId=${secondUserId}`, undefined, secondToken)) as unknown as Json[];
+
+    secondPersonalTeamId = theirs[0].teamId;
+
+    await call('POST', AUTH, '/memberships', { teamId: inactiveTeamId, userId: secondUserId, role: 'admin' });
     await call('PATCH', AUTH, `/memberships/${own.id}`, { status: 'inactive' });
 
     const project = await call('POST', CORE, '/projects', {
@@ -146,16 +166,10 @@ test.describe('Project portability', () => {
       }
     }
 
-    // Teams cannot be deleted while memberships reference them.
-    for (const teamId of [inactiveTeamId, personalTeamId]) {
-      const members = await call('GET', AUTH, `/memberships?teamId=${teamId}`).catch(() => []) as unknown as Json[];
-
-      for (const m of members) {
-        await cleanup(() => call('DELETE', AUTH, `/memberships/${m.id}`));
-      }
-
-      await cleanup(() => call('DELETE', AUTH, `/teams/${teamId}`));
-    }
+    // Only an active admin of a team can delete it.
+    await cleanup(() => call('DELETE', AUTH, `/teams/${inactiveTeamId}`, undefined, secondToken));
+    await cleanup(() => call('DELETE', AUTH, `/teams/${secondPersonalTeamId}`, undefined, secondToken));
+    await cleanup(() => call('DELETE', AUTH, `/teams/${personalTeamId}`));
 
     const adminUser = process.env.E2E_ADMIN_USERNAME;
     const adminPass = process.env.E2E_ADMIN_PASSWORD;
@@ -164,7 +178,9 @@ test.describe('Project portability', () => {
       await cleanup(async () => {
         const admin = await call('POST', AUTH, '/auth/login', { username: adminUser, password: adminPass }, '');
 
-        await call('DELETE', AUTH, `/users/${userId}`, undefined, admin.token);
+        for (const id of [userId, secondUserId]) {
+          await cleanup(() => call('DELETE', AUTH, `/users/${id}`, undefined, admin.token));
+        }
       });
     }
 

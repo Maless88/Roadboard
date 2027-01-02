@@ -3,16 +3,15 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useDict } from '@/lib/i18n/locale-context';
-import { acceptTeamInvite } from '@/lib/api';
+import { acceptTeamInviteAction } from '@/app/settings/actions';
 
 
 type Props = {
   inviteToken: string;
-  sessionToken: string;
 };
 
 
-export function AcceptInviteAction({ inviteToken, sessionToken }: Props) {
+export function AcceptInviteAction({ inviteToken }: Props) {
 
   const dict = useDict();
   const router = useRouter();
@@ -27,7 +26,14 @@ export function AcceptInviteAction({ inviteToken, sessionToken }: Props) {
     setError(null);
 
     try {
-      await acceptTeamInvite(sessionToken, inviteToken);
+      const result = await acceptTeamInviteAction(inviteToken);
+
+      if (result.error) {
+        setError(result.error);
+        setAccepting(false);
+        return;
+      }
+
       setSuccess(true);
     } catch (err) {
       setError((err as Error).message);

@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { PrismaClient } from '@roadboard/database';
 import { hashToken } from '@roadboard/auth';
+import { UserStatus } from '@roadboard/domain';
 
 
 @Injectable()
@@ -32,7 +33,12 @@ export class AuthGuard implements CanActivate {
       include: { user: true },
     });
 
-    if (!session || session.revokedAt || session.expiresAt < new Date()) {
+    if (
+      !session
+      || session.revokedAt
+      || session.expiresAt < new Date()
+      || session.user.status !== UserStatus.ACTIVE
+    ) {
       throw new UnauthorizedException('Invalid or expired token');
     }
 

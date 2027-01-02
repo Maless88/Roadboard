@@ -95,9 +95,9 @@ export class GraphController {
 
   @RequireGrant(GrantType.CODEFLOW_READ)
   @Get('nodes/:nodeId')
-  getNode(@Param('nodeId') nodeId: string) {
+  getNode(@Param('nodeId') nodeId: string, @Param('projectId') projectId: string) {
 
-    return this.graphService.getNode(nodeId);
+    return this.graphService.getNode(nodeId, projectId);
   }
 
 
@@ -105,19 +105,24 @@ export class GraphController {
   @Patch('nodes/:nodeId')
   updateNode(
     @Param('nodeId') nodeId: string,
+    @Param('projectId') projectId: string,
     @Body() dto: UpdateNodeDto,
     @CurrentUser() user: AuthUser,
   ) {
 
-    return this.graphService.updateNode(nodeId, dto, user);
+    return this.graphService.updateNode(nodeId, projectId, dto, user);
   }
 
 
   @RequireGrant(GrantType.CODEFLOW_WRITE)
   @Delete('nodes/:nodeId')
-  deleteNode(@Param('nodeId') nodeId: string, @CurrentUser() user: AuthUser) {
+  deleteNode(
+    @Param('nodeId') nodeId: string,
+    @Param('projectId') projectId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
 
-    return this.graphService.deleteNode(nodeId, user);
+    return this.graphService.deleteNode(nodeId, projectId, user);
   }
 
 
@@ -134,9 +139,9 @@ export class GraphController {
 
   @RequireGrant(GrantType.CODEFLOW_READ)
   @Get('nodes/:nodeId/links')
-  listLinks(@Param('nodeId') nodeId: string) {
+  listLinks(@Param('nodeId') nodeId: string, @Param('projectId') projectId: string) {
 
-    return this.graphService.listLinks(nodeId);
+    return this.graphService.listLinks(nodeId, projectId);
   }
 
 
@@ -182,9 +187,13 @@ export class GraphController {
 
   @RequireGrant(GrantType.CODEFLOW_WRITE)
   @Delete('edges/:edgeId')
-  deleteEdge(@Param('edgeId') edgeId: string, @CurrentUser() user: AuthUser) {
+  deleteEdge(
+    @Param('edgeId') edgeId: string,
+    @Param('projectId') projectId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
 
-    return this.graphService.deleteEdge(edgeId, user);
+    return this.graphService.deleteEdge(edgeId, projectId, user);
   }
 
 
@@ -192,8 +201,12 @@ export class GraphController {
 
   @RequireGrant(GrantType.CODEFLOW_WRITE)
   @Delete('links/:linkId')
-  deleteLink(@Param('linkId') linkId: string, @CurrentUser() user: AuthUser) {
+  deleteLink(
+    @Param('linkId') linkId: string,
+    @Param('projectId') projectId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
 
-    return this.graphService.deleteLink(linkId, user);
+    return this.graphService.deleteLink(linkId, projectId, user);
   }
 }

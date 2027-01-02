@@ -570,6 +570,19 @@ TITLE NAMING CONVENTION: Phase title MUST follow the format "Area — descriptio
     },
   },
   {
+    name: "get_change_impact",
+    description: "List the nodes that depend on a node, following DEPENDS_ON edges only: direct = 1 hop, indirect = 2 hops, remote = 3 to 10 hops (farther dependants are not listed). depth limits the levels returned: 1 = direct, 2 = direct and indirect, 3 or more (default) = all three.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        projectId: { type: "string", description: "The project ID" },
+        nodeId: { type: "string", description: "The architecture node ID" },
+        depth: { type: "integer", minimum: 1, description: "How many levels to return (default: all)" },
+      },
+      required: ["projectId", "nodeId"],
+    },
+  },
+  {
     name: "get_architecture_snapshot",
     description:
       "Get a compact architecture snapshot for a project: summary by node/edge type, top 5 highest-impact nodes, and the 10 most recent annotations. Payload is always < 8 KB — suitable for agent context windows.",
@@ -1017,6 +1030,7 @@ const TOOL_PROFILE_NAMES: Record<ToolProfile, readonly string[]> = {
     "get_project_changelog",
     "get_architecture_map",
     "get_node_context",
+    "get_change_impact",
     "get_architecture_snapshot",
     "create_architecture_repository",
     "create_architecture_node",
@@ -1112,6 +1126,7 @@ const TOOL_REQUIRED_SCOPES: Record<string, string> = {
   approve_tool_permission: "project.read",
   get_architecture_map: "codeflow.read",
   get_node_context: "codeflow.read",
+  get_change_impact: "codeflow.read",
   get_architecture_snapshot: "codeflow.read",
   create_architecture_repository: "codeflow.write",
   create_architecture_node: "codeflow.write",
@@ -2193,6 +2208,25 @@ export async function handleToolCall(
         args.nodeId as string,
       );
       return jsonResponse(result);
+    }
+
+    case "get_change_impact": {
+      const depth = args.depth ?? 3;
+
+      if (typeof depth !== "number" || !Number.isInteger(depth) || depth < 1) {
+        throw new Error("depth must be an integer greater than or equal to 1");
+      }
+
+      const impact = await client.getChangeImpact(
+        args.projectId as string,
+        args.nodeId as string,
+      );
+      // Levels beyond depth get no key: an empty list would read as "nothing depends on it".
+      return jsonResponse({
+        direct: impact.direct,
+        ...(depth >= 2 && { indirect: impact.indirect }),
+        ...(depth >= 3 && { remote: impact.remote }),
+      });
     }
 
     case "get_architecture_snapshot": {

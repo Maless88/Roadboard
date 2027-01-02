@@ -576,7 +576,7 @@ async function ContributorsTabLoader({
 }: {
   token: string;
   projectId: string;
-  session: { userId: string; role: string };
+  session: { userId: string };
   project: { ownerUserId: string | null; ownerTeamId: string };
   dict: Dictionary;
 }) {
@@ -588,15 +588,16 @@ async function ContributorsTabLoader({
     listMemberships(token, project.ownerTeamId).catch(() => []),
   ]);
 
-  const isAdmin = session.role === 'admin';
-  const myTeamIds = new Set(myMemberships.map((m) => m.teamId));
+  const myAdminTeamIds = new Set(
+    myMemberships.filter((m) => m.role === 'admin' && m.status === 'active').map((m) => m.teamId),
+  );
   const isProjectAdmin = grants.some((g) =>
     g.grantType === 'project.admin' && (
       (g.subjectType === 'user' && g.subjectId === session.userId)
-      || (g.subjectType === 'team' && myTeamIds.has(g.subjectId))
+      || (g.subjectType === 'team' && myAdminTeamIds.has(g.subjectId))
     ),
   );
-  const isOwner = isAdmin || project.ownerUserId === session.userId || isProjectAdmin;
+  const isOwner = project.ownerUserId === session.userId || isProjectAdmin;
 
   // Build TeamMember list from ownerTeam memberships (only active members)
   const teamMembers = ownerTeamMembers

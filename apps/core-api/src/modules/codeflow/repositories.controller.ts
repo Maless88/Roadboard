@@ -38,32 +38,36 @@ export class RepositoriesController {
 
   @RequireGrant(GrantType.CODEFLOW_READ)
   @Get(':id')
-  getOne(@Param('id') id: string) {
+  getOne(@Param('id') id: string, @Param('projectId') projectId: string) {
 
-    return this.codeflowService.getRepository(id);
+    return this.codeflowService.getRepository(id, projectId);
   }
 
 
   @RequireGrant(GrantType.CODEFLOW_WRITE)
   @Patch(':id')
-  update(@Param('id') id: string, @Body() dto: UpdateRepositoryDto) {
+  update(
+    @Param('id') id: string,
+    @Param('projectId') projectId: string,
+    @Body() dto: UpdateRepositoryDto,
+  ) {
 
-    return this.codeflowService.updateRepository(id, dto);
+    return this.codeflowService.updateRepository(id, projectId, dto);
   }
 
 
   @RequireGrant(GrantType.PROJECT_ADMIN)
   @Delete(':id')
-  delete(@Param('id') id: string) {
+  delete(@Param('id') id: string, @Param('projectId') projectId: string) {
 
-    return this.codeflowService.deleteRepository(id);
+    return this.codeflowService.deleteRepository(id, projectId);
   }
 
 
   @RequireGrant(GrantType.CODEFLOW_READ)
   @Get(':id/scans')
-  listScans(@Param('id') id: string) {
+  listScans(@Param('id') id: string, @Param('projectId') projectId: string) {
 
-    return this.codeflowService.listSnapshots(id);
+    return this.codeflowService.listSnapshots(id, projectId);
   }
 }

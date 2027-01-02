@@ -12,10 +12,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Web app: reserved tasks show the agent and the reservation details, a project admin can unlock them, and changing the status or deleting them asks for confirmation; if the reservation changed after the page was loaded, nothing is written and the page is updated
 
 ### Changed
+- auth-access: every route has an explicit access rule, and a test requires a declared rule for each registered route
+- Teams: the creator becomes an active admin of the team in the same step as the creation
+- Teams: membership changes and invites keep at least one active admin in the team
+- Teams: invite links are shown to team admins only
+- Teams: inviting an address again with another role asks to revoke the first invite
+- Teams: deleting a team also removes its project grants
+- Project collaborators are managed by the project owner or by a project admin
+- Account status is changed only by an administrator, and is applied at sign-in and on sessions
+- auth-access, core-api and web-app must be released together
 - Web app: a failed or rejected task status change or delete shows a translated message; toast colours are readable in the light theme
 
 ### Fixed
+- Team deletion works for a team with members, and is refused while the team owns projects or agents
+- Settings: the key list shows an error when a revocation fails, and keeps the key
+- Team invites can be created, revoked and accepted from the web pages
 - MCP tool `delete_task` sends its request without a JSON content type, since it has no body
+- MCP tools and web app: requests on a task accept every task id that core-api accepts, except "." and ".."
 
 ## [0.16.0] - 2026-07-22
 

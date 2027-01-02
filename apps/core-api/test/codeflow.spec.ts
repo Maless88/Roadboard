@@ -118,6 +118,7 @@ async function login(username: string, password: string): Promise<LoginResponse>
 describe('CodeFlow Graph Integration', () => {
 
   let token: string;
+  let teamId: string;
   let projectId: string;
   let repositoryId: string;
   let appNodeId: string;
@@ -134,6 +135,8 @@ describe('CodeFlow Graph Integration', () => {
     const team = teams[0];
 
     if (!team) throw new Error('no team available for test fixture');
+
+    teamId = team.id;
 
     const projectRes = await fetch(`${CORE_URL}/projects`, {
       method: 'POST',
@@ -355,6 +358,165 @@ describe('CodeFlow Graph Integration', () => {
   });
 
 
+  it('PATCH updates a node', async () => {
+    const res = await fetch(
+      `${CORE_URL}/projects/${projectId}/codeflow/graph/nodes/${appNodeId}`,
+      {
+        method: 'PATCH',
+        headers: authHeaders(token),
+        body: JSON.stringify({ name: 'test-app-renamed' }),
+      },
+    );
+
+    expect(res.status).toBe(200);
+    const node = await res.json() as ArchitectureNode;
+    expect(node.id).toBe(appNodeId);
+    expect(node.name).toBe('test-app-renamed');
+  });
+
+
+  it('POST creates an annotation on a node', async () => {
+    const res = await fetch(
+      `${CORE_URL}/projects/${projectId}/codeflow/graph/nodes/${appNodeId}/annotations`,
+      {
+        method: 'POST',
+        headers: authHeaders(token),
+        body: JSON.stringify({ content: 'test annotation' }),
+      },
+    );
+
+    expect(res.status).toBe(201);
+    const annotation = await res.json() as { nodeId: string; content: string };
+    expect(annotation.nodeId).toBe(appNodeId);
+    expect(annotation.content).toBe('test annotation');
+  });
+
+
+  it('GET, PATCH and /scans answer for a repository of the project', async () => {
+    const url = `${CORE_URL}/projects/${projectId}/codeflow/repositories/${repositoryId}`;
+
+    const getRes = await fetch(url, { headers: authHeaders(token) });
+    expect(getRes.status).toBe(200);
+    expect((await getRes.json() as Repository).id).toBe(repositoryId);
+
+    const patchRes = await fetch(url, {
+      method: 'PATCH',
+      headers: authHeaders(token),
+      body: JSON.stringify({ name: 'test-repo-renamed' }),
+    });
+    expect(patchRes.status).toBe(200);
+    expect((await patchRes.json() as Repository).name).toBe('test-repo-renamed');
+
+    const scansRes = await fetch(`${url}/scans`, { headers: authHeaders(token) });
+    expect(scansRes.status).toBe(200);
+    expect(await scansRes.json()).toEqual([]);
+  });
+
+
+  describe('elements of the first project through the URL of a second project', () => {
+
+    let secondProjectId: string;
+    let secondNodeId: string;
+
+    beforeAll(async () => {
+      const projectRes = await fetch(`${CORE_URL}/projects`, {
+        method: 'POST',
+        headers: authHeaders(token),
+        body: JSON.stringify({
+          name: `CF Integration Test Second ${Date.now()}`,
+          slug: `cf-int-second-${Date.now()}`,
+          ownerTeamId: teamId,
+        }),
+      });
+
+      if (!projectRes.ok) throw new Error(`create second project failed: ${projectRes.status}`);
+
+      secondProjectId = (await projectRes.json() as TeamOrProject).id;
+
+      const nodeRes = await fetch(`${CORE_URL}/projects/${secondProjectId}/codeflow/graph/nodes`, {
+        method: 'POST',
+        headers: authHeaders(token),
+        body: JSON.stringify({ repositoryId, type: 'app', name: 'second-app', isManual: true }),
+      });
+
+      if (!nodeRes.ok) throw new Error(`create second node failed: ${nodeRes.status}`);
+
+      secondNodeId = (await nodeRes.json() as ArchitectureNode).id;
+    });
+
+
+    afterAll(async () => {
+
+      if (secondProjectId) {
+        await fetch(`${CORE_URL}/projects/${secondProjectId}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` },
+        }).catch(() => undefined);
+      }
+    });
+
+
+    async function readFirstProject(): Promise<unknown[]> {
+
+      const paths = [
+        'graph',
+        `graph/nodes/${appNodeId}`,
+        `graph/nodes/${packageNodeId}`,
+        `graph/nodes/${appNodeId}/links`,
+        `repositories/${repositoryId}`,
+      ];
+
+      return Promise.all(paths.map(async (path) => {
+        const res = await fetch(`${CORE_URL}/projects/${projectId}/codeflow/${path}`, {
+          headers: authHeaders(token),
+        });
+
+        expect(res.status).toBe(200);
+
+        return res.json();
+      }));
+    }
+
+
+    it('returns 404 on every route and leaves the elements unchanged', async () => {
+      const before = await readFirstProject();
+
+      const requests: Array<[method: string, path: string, body?: unknown]> = [
+        ['GET', `graph/nodes/${appNodeId}`],
+        ['PATCH', `graph/nodes/${appNodeId}`, { name: 'changed' }],
+        ['DELETE', `graph/nodes/${appNodeId}`],
+        ['GET', `graph/nodes/${appNodeId}/impact`],
+        ['GET', `graph/nodes/${appNodeId}/links`],
+        ['POST', `graph/nodes/${appNodeId}/links`, { entityType: 'task', entityId: 't1', linkType: 'implements' }],
+        ['POST', `graph/nodes/${appNodeId}/annotations`, { content: 'changed' }],
+        ['POST', 'graph/edges', { fromNodeId: appNodeId, toNodeId: packageNodeId, edgeType: 'imports' }],
+        ['POST', 'graph/edges', { fromNodeId: secondNodeId, toNodeId: appNodeId, edgeType: 'imports' }],
+        ['DELETE', `graph/edges/${edgeId}`],
+        ['DELETE', `graph/links/${linkId}`],
+        ['GET', `repositories/${repositoryId}`],
+        ['PATCH', `repositories/${repositoryId}`, { name: 'changed' }],
+        ['GET', `repositories/${repositoryId}/scans`],
+        ['DELETE', `repositories/${repositoryId}`],
+      ];
+
+      for (const [method, path, body] of requests) {
+        const res = await fetch(`${CORE_URL}/projects/${secondProjectId}/codeflow/${path}`, {
+          method,
+          headers: body ? authHeaders(token) : { Authorization: `Bearer ${token}` },
+          body: body ? JSON.stringify(body) : undefined,
+        });
+
+        expect(res.status, `${method} ${path}`).toBe(404);
+
+        const { message } = await res.json() as { message: string };
+        expect(message, `${method} ${path}`).toMatch(/^(Architecture(Node|Edge|Link)|CodeRepository) .*not found/);
+      }
+
+      expect(await readFirstProject()).toEqual(before);
+    });
+  });
+
+
   it('deletes the link via DELETE /links/:id', async () => {
     const res = await fetch(
       `${CORE_URL}/projects/${projectId}/codeflow/graph/links/${linkId}`,
@@ -386,5 +548,27 @@ describe('CodeFlow Graph Integration', () => {
     });
     const graph = await graphRes.json() as GraphResponse;
     expect(graph.edges).toEqual([]);
+  });
+
+
+  it('deletes a manual node via DELETE /nodes/:id', async () => {
+    const url = `${CORE_URL}/projects/${projectId}/codeflow/graph/nodes/${appNodeId}`;
+
+    const res = await fetch(url, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+    expect(res.status).toBe(200);
+
+    const getRes = await fetch(url, { headers: authHeaders(token) });
+    expect(getRes.status).toBe(404);
+  });
+
+
+  it('deletes the repository via DELETE /repositories/:id', async () => {
+    const url = `${CORE_URL}/projects/${projectId}/codeflow/repositories/${repositoryId}`;
+
+    const res = await fetch(url, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+    expect(res.status).toBe(200);
+
+    const getRes = await fetch(url, { headers: authHeaders(token) });
+    expect(getRes.status).toBe(404);
   });
 });

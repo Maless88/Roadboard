@@ -101,7 +101,7 @@ Only manual nodes/edges (`isManual=true`) are deletable via the API — auto-gen
 
 ### Via MCP (agents)
 
-The read tools `get_architecture_map(projectId)`, `get_node_context(projectId, nodeId)` and `get_architecture_snapshot` are read-only. Creating nodes/edges via MCP **is** exposed (scope `codeflow.write`): `create_architecture_repository`, `create_architecture_node`, `create_architecture_edge`, `create_architecture_link`, `create_architecture_annotation`, `link_task_to_node`, and the one-shot `ingest_architecture`. The REST API and seed script remain available too.
+The read tools `get_architecture_map(projectId)`, `get_node_context(projectId, nodeId)`, `get_change_impact(projectId, nodeId, depth?)` and `get_architecture_snapshot` are read-only. Creating nodes/edges via MCP **is** exposed (scope `codeflow.write`): `create_architecture_repository`, `create_architecture_node`, `create_architecture_edge`, `create_architecture_link`, `create_architecture_annotation`, `link_task_to_node`, and the one-shot `ingest_architecture`. The REST API and seed script remain available too.
 
 ---
 

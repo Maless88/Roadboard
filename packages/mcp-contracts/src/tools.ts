@@ -458,6 +458,31 @@ export const GET_NODE_CONTEXT_TOOL: McpToolDefinition = {
 };
 
 
+export const GET_CHANGE_IMPACT_TOOL: McpToolDefinition = {
+  name: 'get_change_impact',
+  description: 'List the nodes that depend on a node, following DEPENDS_ON edges only: direct = 1 hop, indirect = 2 hops, remote = 3 to 10 hops (farther dependants are not listed). depth limits the levels returned: 1 = direct, 2 = direct and indirect, 3 or more (default) = all three.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      projectId: {
+        type: 'string',
+        description: 'The project ID',
+      },
+      nodeId: {
+        type: 'string',
+        description: 'The architecture node ID',
+      },
+      depth: {
+        type: 'integer',
+        minimum: 1,
+        description: 'How many levels to return (default: all)',
+      },
+    },
+    required: ['projectId', 'nodeId'],
+  },
+};
+
+
 export const GET_ARCHITECTURE_SNAPSHOT_TOOL: McpToolDefinition = {
   name: 'get_architecture_snapshot',
   description:
@@ -722,6 +747,7 @@ export const MCP_TOOLS = [
   SEARCH_MEMORY_TOOL,
   GET_ARCHITECTURE_MAP_TOOL,
   GET_NODE_CONTEXT_TOOL,
+  GET_CHANGE_IMPACT_TOOL,
   GET_ARCHITECTURE_SNAPSHOT_TOOL,
   CREATE_ARCHITECTURE_REPOSITORY_TOOL,
   CREATE_ARCHITECTURE_NODE_TOOL,

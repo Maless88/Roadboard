@@ -83,11 +83,11 @@ describe.skipIf(!DB_URL)('task reservations (real Postgres)', () => {
   const secrets: string[] = [];
 
 
-  async function authPost<T>(path: string, body: unknown): Promise<T> {
+  async function authPost<T>(path: string, body: unknown, token?: string): Promise<T> {
 
     const res = await fetch(`${AUTH_URL}${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify(body),
     });
 
@@ -302,11 +302,11 @@ describe.skipIf(!DB_URL)('task reservations (real Postgres)', () => {
   }
 
 
-  async function createMcpToken(userId: string, name: string): Promise<Caller> {
+  async function createMcpToken(userId: string, name: string, session: string): Promise<Caller> {
 
     const { id, token } = await authPost<{ id: string; token: string }>('/tokens', {
       userId, name, scopes: ['project.read', 'task.write', 'project.admin'],
-    });
+    }, session);
 
     secrets.push(id, token);
     return { id, userId, name, token };
@@ -363,12 +363,12 @@ describe.skipIf(!DB_URL)('task reservations (real Postgres)', () => {
       [writer.userId, 'task.write'],
       [reader.userId, 'project.read'],
     ]) {
-      await authPost('/grants', { projectId, subjectType: 'user', subjectId, grantType });
+      await authPost('/grants', { projectId, subjectType: 'user', subjectId, grantType }, webAdmin);
     }
 
-    mcpAdmin = await createMcpToken(admin.userId, 'reservation-token-admin');
-    mcpWriter = await createMcpToken(writer.userId, 'reservation-token-writer');
-    mcpReader = await createMcpToken(reader.userId, 'reservation-token-reader');
+    mcpAdmin = await createMcpToken(admin.userId, 'reservation-token-admin', webAdmin);
+    mcpWriter = await createMcpToken(writer.userId, 'reservation-token-writer', webWriter);
+    mcpReader = await createMcpToken(reader.userId, 'reservation-token-reader', reader.token);
   }, 60_000);
 
 
@@ -608,7 +608,7 @@ describe.skipIf(!DB_URL)('task reservations (real Postgres)', () => {
   it('a reservation whose token row is deleted has no holder and stays until it expires', async () => {
 
     const taskId = await newTask();
-    const temporary = await createMcpToken(mcpWriter.userId, 'reservation-token-temporary');
+    const temporary = await createMcpToken(mcpWriter.userId, 'reservation-token-temporary', webWriter);
     await reserved(temporary.token, taskId);
     await prisma.mcpToken.delete({ where: { id: temporary.id } });
 
