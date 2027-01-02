@@ -14,7 +14,7 @@ export default async function SchedulingPage() {
   if (!session) redirect("/login");
   if (!isLifeOsUser(session)) redirect("/dashboard");
   return (
-    <AppShell username={session.username} displayName={session.displayName}>
+    <AppShell session={session}>
       <SchedulingClient />
     </AppShell>
   );

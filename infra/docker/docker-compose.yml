@@ -115,7 +115,9 @@ services:
       # HITL tool-approval timeout: keep equal in mcp-service, core-api/worker-jobs (agent-runtime) and the host bridge.
       TOOL_APPROVAL_TIMEOUT_SEC: ${TOOL_APPROVAL_TIMEOUT_SEC:-600}
       AGENT_WORKSPACES_BASE: ${AGENT_WORKSPACES_BASE:-/var/lib/roadboard/agent-workspaces}
-      LIFEOS_ALLOWED_USERNAMES: ${LIFEOS_ALLOWED_USERNAMES:-admin}
+      LIFEOS_ALLOWED_USER_IDS: ${LIFEOS_ALLOWED_USER_IDS:-}
+      # Ignored: passed only so that core-api can warn at startup when it is still set.
+      LIFEOS_ALLOWED_USERNAMES: ${LIFEOS_ALLOWED_USERNAMES:-}
       EMAIL_DEFAULT_ACCOUNT: ${EMAIL_DEFAULT_ACCOUNT:-default}
       NOTIFY_URL: ${NOTIFY_URL:-http://host.docker.internal:8788/send}
       NOTIFY_TOKEN: ${NOTIFY_TOKEN:-}
@@ -272,6 +274,7 @@ services:
       CORE_API_URL: http://core-api:3001
       AGENTS_ENABLED: ${AGENTS_ENABLED:-false}
       AUTH_URL: http://auth-access:3002
+      LIFEOS_ALLOWED_USER_IDS: ${LIFEOS_ALLOWED_USER_IDS:-}
       # Plain-HTTP deployment (localhost / Tailscale): the Secure cookie
       # attribute would make browsers drop the session cookie. Set to true
       # when serving the web-app behind HTTPS.

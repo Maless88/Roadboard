@@ -14,7 +14,7 @@ export default async function NotificationsPage() {
   if (!session) redirect("/login");
   if (!isLifeOsUser(session)) redirect("/dashboard");
   return (
-    <AppShell username={session.username} displayName={session.displayName}>
+    <AppShell session={session}>
       <NotificationsClient />
     </AppShell>
   );

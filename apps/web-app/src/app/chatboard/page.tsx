@@ -17,7 +17,7 @@ export default async function ChatboardPage() {
 
   const enabled = process.env.AGENTS_ENABLED === "true";
   return (
-    <AppShell username={session.username} displayName={session.displayName}>
+    <AppShell session={session}>
       {enabled ? (
         <Suspense fallback={null}>
           <ChatboardClient displayName={session.displayName} />

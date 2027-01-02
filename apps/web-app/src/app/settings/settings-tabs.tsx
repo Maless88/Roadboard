@@ -9,7 +9,6 @@ import { useDict } from '@/lib/i18n/locale-context';
 import { useTheme } from '@/lib/theme-context';
 import { useToast } from '@/lib/toast-context';
 import { withToast } from '@/lib/with-toast';
-import { isLifeOsUser } from '@/lib/access';
 import {
   changePasswordAction,
   createTokenAction,
@@ -39,6 +38,7 @@ interface Props {
   teams: TeamWithMembers[];
   isAdmin: boolean;
   isTeamLeader: boolean;
+  showMcpGuide: boolean;
   chatbotConfig: ChatbotConfigView | null;
 }
 
@@ -190,10 +190,9 @@ const MCP_TOKEN_SCOPES: { value: string; defaultChecked: boolean }[] = [
 ];
 
 
-function TokensTab({ session, initialTokens }: { session: SessionInfo; initialTokens: McpTokenInfo[] }) {
+function TokensTab({ session, initialTokens, showMcpGuide }: { session: SessionInfo; initialTokens: McpTokenInfo[]; showMcpGuide: boolean }) {
 
   const dict = useDict();
-  const showMcpGuide = isLifeOsUser(session);
   const { showToast } = useToast();
   const [tokens, setTokens] = useState(initialTokens);
   const [createState, createAction, createPending] = useActionState(createTokenAction, {});
@@ -740,6 +739,7 @@ export function SettingsTabs({
   teams,
   isAdmin,
   isTeamLeader,
+  showMcpGuide,
   chatbotConfig,
 }: Props) {
 
@@ -781,7 +781,7 @@ export function SettingsTabs({
 
       {active === 'security' && <SecurityTab />}
       {active === 'appearance' && <AppearanceTab />}
-      {active === 'tokens' && <TokensTab session={session} initialTokens={tokens} />}
+      {active === 'tokens' && <TokensTab session={session} initialTokens={tokens} showMcpGuide={showMcpGuide} />}
       {active === 'teams' && <TeamsTab session={session} teams={teams} users={users} />}
       {active === 'users' && canManageUsers && (
         <UsersTab currentUserId={session.userId} initialUsers={users} isAdmin={isAdmin} />

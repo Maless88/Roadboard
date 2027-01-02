@@ -30,7 +30,7 @@ export default async function AgentProfilePage({ params }: { params: Promise<{ s
   const p: AgentProfile | null = enabled ? await getAgentProfile(token, slug) : null;
 
   return (
-    <AppShell username={session.username} displayName={session.displayName}>
+    <AppShell session={session}>
       <div className="mx-auto max-w-3xl p-6">
         <Link href="/agent-office" className="text-sm text-zinc-400 hover:text-zinc-200">← Agenti</Link>
 
