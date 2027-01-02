@@ -4,24 +4,29 @@
  *
  * Usage:
  *   const result = await withToast(
- *     () => deleteTaskAction(taskId, projectId),
+ *     () => deleteTaskAction(taskId, reservationSince, projectId),
  *     showToast,
  *     { successMsg: dict.common.toast.deleted },
  *   );
  *
- * The action must return { error?: string } or void.
+ * The action must return { error?: string; changed?: boolean } or void.
+ * `changed` means that nothing was done because the data changed meanwhile: `changedMsg` is shown.
  * If `successMsg` is undefined, no toast is shown on success (silent).
+ * A rejected action is reported with `errorMsg`; without it, the rejection goes on.
  */
+
+import { unstable_rethrow } from 'next/navigation';
 
 import type { ToastVariant } from './toast-context';
 
 
-type ActionResult = { error?: string } | void | undefined;
+type ActionResult = { error?: string; changed?: boolean } | void | undefined;
 
 
 interface WithToastOptions {
   successMsg?: string;
   errorMsg?: string;
+  changedMsg?: string;
 }
 
 
@@ -34,7 +39,19 @@ export async function withToast<T extends ActionResult>(
   options: WithToastOptions = {},
 ): Promise<T> {
 
-  const result = await action();
+  let result: T;
+
+  try {
+    result = await action();
+  } catch (e) {
+
+    if (options.errorMsg === undefined) throw e;
+
+    unstable_rethrow(e);
+    showToast(options.errorMsg, 'error');
+
+    return { error: options.errorMsg } as T;
+  }
 
   const error =
     result !== null &&
@@ -46,6 +63,8 @@ export async function withToast<T extends ActionResult>(
 
   if (error) {
     showToast(options.errorMsg ?? error, 'error');
+  } else if (result?.changed && options.changedMsg) {
+    showToast(options.changedMsg, 'info');
   } else if (options.successMsg) {
     showToast(options.successMsg, 'success');
   }

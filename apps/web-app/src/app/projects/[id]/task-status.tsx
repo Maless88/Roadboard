@@ -2,6 +2,10 @@
 
 import { useTransition } from 'react';
 import { updateTaskStatusAction } from '@/app/actions';
+import { useDict } from '@/lib/i18n/locale-context';
+import { useToast } from '@/lib/toast-context';
+import { withToast } from '@/lib/with-toast';
+import type { TaskReservation } from '@/lib/api';
 
 
 const TASK_STATUSES = ['todo', 'in_progress', 'done', 'blocked'];
@@ -11,19 +15,29 @@ interface TaskStatusSelectProps {
   taskId: string;
   projectId: string;
   currentStatus: string;
+  reservation: TaskReservation | null;
 }
 
 
-export function TaskStatusSelect({ taskId, projectId, currentStatus }: TaskStatusSelectProps) {
+export function TaskStatusSelect({ taskId, projectId, currentStatus, reservation }: TaskStatusSelectProps) {
 
+  const dict = useDict();
+  const { showToast } = useToast();
   const [isPending, startTransition] = useTransition();
 
   function handleChange(e: React.ChangeEvent<HTMLSelectElement>) {
 
     const status = e.target.value;
 
-    startTransition(() => {
-      updateTaskStatusAction(taskId, status, projectId);
+    // On cancel the controlled select keeps the current status.
+    if (reservation && !confirm(dict.task.confirmStatusReserved(reservation.agentLabel))) return;
+
+    startTransition(async () => {
+      await withToast(
+        () => updateTaskStatusAction(taskId, status, reservation?.since ?? null, projectId),
+        showToast,
+        { errorMsg: dict.task.statusError, changedMsg: dict.task.unlockChanged },
+      );
     });
   }
 

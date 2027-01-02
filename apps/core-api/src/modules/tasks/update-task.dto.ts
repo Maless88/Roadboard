@@ -1,9 +1,10 @@
 import { Type } from 'class-transformer';
 import { IsDate, IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { TaskStatus, TaskPriority } from '@roadboard/domain';
+import { SeenReservationDto } from './task-reservation.dto';
 
 
-export class UpdateTaskDto {
+export class UpdateTaskDto extends SeenReservationDto {
 
   @IsOptional()
   @IsString()

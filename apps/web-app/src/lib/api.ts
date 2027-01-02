@@ -86,6 +86,15 @@ export interface Phase {
 }
 
 
+export interface TaskReservation {
+  agentLabel: string;
+  tokenName: string | null;
+  user: AuthorRef | null;
+  since: string;
+  until: string;
+}
+
+
 export interface Task {
   id: string;
   projectId: string;
@@ -102,6 +111,7 @@ export interface Task {
   updatedBy: AuthorRef | null;
   createdAt: string;
   updatedAt: string;
+  reservation: TaskReservation | null;
 }
 
 
@@ -282,30 +292,103 @@ export async function countTasks(token: string, projectId: string): Promise<numb
 }
 
 
-export async function updateTaskStatus(token: string, taskId: string, status: string): Promise<Task> {
+// URL parsers drop "." and ".." segments even when encoded, so they cannot name a task.
+function taskUrl(taskId: string): string {
 
-  const res = await fetch(`${CORE_API}/tasks/${taskId}`, {
-    method: 'PATCH',
-    headers: authHeaders(token),
-    body: JSON.stringify({ status }),
-  });
+  const segment = encodeURIComponent(taskId);
 
-  if (!res.ok) throw new Error('Failed to update task');
+  if (segment === '.' || segment === '..') {
+    throw new Error('Invalid task id');
+  }
 
-  return res.json() as Promise<Task>;
+  return `${CORE_API}/tasks/${segment}`;
 }
 
 
-export async function deleteTask(token: string, taskId: string): Promise<void> {
+// `reservationSince` is the reservation shown on the page, null when the task was shown free.
+export async function updateTaskStatus(
+  token: string,
+  taskId: string,
+  status: string,
+  reservationSince: string | null,
+): Promise<'saved' | 'changed'> {
 
-  const res = await fetch(`${CORE_API}/tasks/${taskId}`, {
-    method: 'DELETE',
-    headers: { Authorization: `Bearer ${token}` },
+  const res = await fetch(taskUrl(taskId), {
+    method: 'PATCH',
+    headers: authHeaders(token),
+    body: JSON.stringify({ status, reservationSince }),
   });
+
+  if (res.status === 409) return 'changed';
+
+  if (!res.ok) throw new Error('Failed to update task');
+
+  return 'saved';
+}
+
+
+export async function deleteTask(
+  token: string,
+  taskId: string,
+  reservationSince: string | null,
+): Promise<'deleted' | 'changed'> {
+
+  const res = await fetch(taskUrl(taskId), {
+    method: 'DELETE',
+    headers: authHeaders(token),
+    body: JSON.stringify({ reservationSince }),
+  });
+
+  if (res.status === 409) return 'changed';
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({})) as { message?: string };
     throw new Error(err.message ?? 'Failed to delete task');
+  }
+
+  return 'deleted';
+}
+
+
+export async function forceReleaseTask(
+  token: string,
+  taskId: string,
+  since: string,
+): Promise<'freed' | 'changed' | 'failed'> {
+
+  try {
+    const res = await fetch(`${taskUrl(taskId)}/reservation/force`, {
+      method: 'DELETE',
+      headers: authHeaders(token),
+      body: JSON.stringify({ since }),
+    });
+
+    if (res.ok) return 'freed';
+
+    return res.status === 409 ? 'changed' : 'failed';
+  } catch {
+    return 'failed';
+  }
+}
+
+
+export async function isProjectAdmin(token: string, projectId: string, userId: string): Promise<boolean> {
+
+  const params = new URLSearchParams({
+    projectId,
+    subjectType: 'user',
+    subjectId: userId,
+    grantType: 'project.admin',
+  });
+
+  try {
+    const res = await fetch(`${AUTH_API}/grants/check?${params.toString()}`, { headers: authHeaders(token) });
+
+    if (!res.ok) return false;
+
+    return ((await res.json()) as { allowed: boolean }).allowed === true;
+  } catch {
+    return false;
   }
 }
 

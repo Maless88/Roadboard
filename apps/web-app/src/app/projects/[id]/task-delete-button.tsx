@@ -5,16 +5,18 @@ import { deleteTaskAction } from '@/app/actions';
 import { useDict } from '@/lib/i18n/locale-context';
 import { useToast } from '@/lib/toast-context';
 import { withToast } from '@/lib/with-toast';
+import type { TaskReservation } from '@/lib/api';
 
 
 interface Props {
   taskId: string;
   taskTitle: string;
   projectId: string;
+  reservation: TaskReservation | null;
 }
 
 
-export function TaskDeleteButton({ taskId, taskTitle, projectId }: Props) {
+export function TaskDeleteButton({ taskId, taskTitle, projectId, reservation }: Props) {
 
   const dict = useDict();
   const { showToast } = useToast();
@@ -30,19 +32,24 @@ export function TaskDeleteButton({ taskId, taskTitle, projectId }: Props) {
 
     startTransition(async () => {
       await withToast(
-        () => deleteTaskAction(taskId, projectId),
+        () => deleteTaskAction(taskId, reservation?.since ?? null, projectId),
         showToast,
-        { successMsg: dict.common.toast.deleted },
+        {
+          successMsg: dict.common.toast.deleted,
+          errorMsg: dict.task.deleteError,
+          changedMsg: dict.task.unlockChanged,
+        },
       );
       setConfirming(false);
     });
   }
 
   return (
-    <div className="flex items-center gap-2 flex-wrap">
+    <div className="flex items-center gap-2 flex-wrap min-w-0">
       {confirming && (
-        <span className="text-xs text-gray-400">
+        <span className="text-xs text-gray-400 min-w-0 wrap-anywhere">
           {dict.project.confirmDeleteTask(taskTitle)}
+          {reservation && ` ${dict.task.reservedBy(reservation.agentLabel)}`}
         </span>
       )}
       <button

@@ -103,7 +103,7 @@ describe("MCP tool profiles and payload budgets", () => {
 
   it("keeps full as the compatibility default and exposes all tools", () => {
     expect(DEFAULT_TOOL_PROFILE).toBe("full");
-    expect(getToolsForProfile("full")).toHaveLength(53);
+    expect(getToolsForProfile("full")).toHaveLength(55);
   });
 
   it("keeps workflow profile compact", () => {
@@ -112,9 +112,22 @@ describe("MCP tool profiles and payload budgets", () => {
     const names = workflowTools.map((tool) => tool.name);
 
     expect(workflowTools.length).toBeLessThanOrEqual(25);
-    expect(bytes).toBeLessThanOrEqual(15_000);
+    expect(bytes).toBeLessThanOrEqual(16_000);
     expect(names).toContain("get_architecture_map");
     expect(names).toContain("link_task_to_node");
+  });
+
+  it("puts the reservation tools in the same profiles as update_task_status", () => {
+    const has = (profile: "full" | "workflow" | "atlas" | "personal") => {
+      const names = getToolsForProfile(profile).map((tool) => tool.name);
+
+      return [names.includes("claim_task"), names.includes("release_task")];
+    };
+
+    expect(has("full")).toEqual([true, true]);
+    expect(has("workflow")).toEqual([true, true]);
+    expect(has("atlas")).toEqual([false, false]);
+    expect(has("personal")).toEqual([false, false]);
   });
 
   it("keeps initial_instructions under the hard budget", async () => {

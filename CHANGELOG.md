@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- Task reservations in core-api: an MCP token can reserve, renew and release a task for 24 hours, a project admin can free it, writes by another MCP token are refused while it lasts, task updates and deletes accept the reservation seen by the caller in `reservationSince`, closing the task frees it, and task reads return a `reservation` key; documented in docs/task-reservation.md
+- MCP tools `claim_task` and `release_task` for agents to reserve and release a task; reservation refusals are returned with their explanation and compact task reads include `reservation`
+- Web app: reserved tasks show the agent and the reservation details, a project admin can unlock them, and changing the status or deleting them asks for confirmation; if the reservation changed after the page was loaded, nothing is written and the page is updated
+
 ### Changed
 - auth-access: every route has an explicit access rule, and a test requires a declared rule for each registered route
 - Teams: the creator becomes an active admin of the team in the same step as the creation
@@ -16,11 +21,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Project collaborators are managed by the project owner or by a project admin
 - Account status is changed only by an administrator, and is applied at sign-in and on sessions
 - auth-access, core-api and web-app must be released together
+- Web app: a failed or rejected task status change or delete shows a translated message; toast colours are readable in the light theme
 
 ### Fixed
 - Team deletion works for a team with members, and is refused while the team owns projects or agents
 - Settings: the key list shows an error when a revocation fails, and keeps the key
 - Team invites can be created, revoked and accepted from the web pages
+- MCP tool `delete_task` sends its request without a JSON content type, since it has no body
+- MCP tools and web app: requests on a task accept every task id that core-api accepts, except "." and ".."
 
 ## [0.16.0] - 2026-07-22
 

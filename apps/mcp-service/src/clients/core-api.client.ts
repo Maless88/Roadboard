@@ -10,6 +10,22 @@ const AUTH_ACCESS_PORT = optionalEnv("AUTH_ACCESS_PORT", "4002");
 const AUTH_URL = `http://${AUTH_ACCESS_HOST}:${AUTH_ACCESS_PORT}`;
 
 
+const RESERVATION_ERRORS: unknown[] = ["TASK_RESERVED", "TASK_NOT_RESERVED", "TASK_CLOSED"];
+
+
+// URL parsers drop "." and ".." segments even when encoded, so they cannot name a task.
+function taskUrl(taskId: string): string {
+
+  const segment = encodeURIComponent(taskId);
+
+  if (segment === "." || segment === "..") {
+    throw new Error("Invalid task id");
+  }
+
+  return `${BASE_URL}/tasks/${segment}`;
+}
+
+
 export interface ToolApprovalState {
   id: string;
   status: "pending" | "approved" | "denied" | "expired";
@@ -150,7 +166,7 @@ export class CoreApiClient {
 
   async getTask(taskId: string): Promise<unknown> {
 
-    const res = await fetch(`${BASE_URL}/tasks/${encodeURIComponent(taskId)}`, {
+    const res = await fetch(taskUrl(taskId), {
       headers: this.headers(),
     });
 
@@ -285,14 +301,14 @@ export class CoreApiClient {
       body.completionNotes = completionNotes;
     }
 
-    const res = await fetch(`${BASE_URL}/tasks/${taskId}`, {
+    const res = await fetch(taskUrl(taskId), {
       method: "PATCH",
       headers: this.headers(),
       body: JSON.stringify(body),
     });
 
     if (!res.ok) {
-      throw new Error(`core-api updateTaskStatus failed: ${res.status}`);
+      throw await this.taskError("updateTaskStatus", res);
     }
 
     return res.json() as Promise<unknown>;
@@ -308,14 +324,14 @@ export class CoreApiClient {
     dueDate?: string;
   }): Promise<unknown> {
 
-    const res = await fetch(`${BASE_URL}/tasks/${taskId}`, {
+    const res = await fetch(taskUrl(taskId), {
       method: "PATCH",
       headers: this.headers(),
       body: JSON.stringify(data),
     });
 
     if (!res.ok) {
-      throw new Error(`core-api updateTask failed: ${res.status}`);
+      throw await this.taskError("updateTask", res);
     }
 
     return res.json() as Promise<unknown>;
@@ -324,13 +340,45 @@ export class CoreApiClient {
 
   async deleteTask(taskId: string): Promise<{ ok: true; taskId: string }> {
 
-    const res = await fetch(`${BASE_URL}/tasks/${taskId}`, {
+    const res = await fetch(taskUrl(taskId), {
       method: "DELETE",
-      headers: this.headers(),
+      headers: { Authorization: `Bearer ${this.token}` },
     });
 
     if (!res.ok) {
-      throw new Error(`core-api deleteTask failed: ${res.status}`);
+      throw await this.taskError("deleteTask", res);
+    }
+
+    return { ok: true, taskId };
+  }
+
+
+  async claimTask(taskId: string, agentLabel: string): Promise<unknown> {
+
+    const res = await fetch(`${taskUrl(taskId)}/reservation`, {
+      method: "POST",
+      headers: this.headers(),
+      body: JSON.stringify({ agentLabel }),
+    });
+
+    if (!res.ok) {
+      throw await this.taskError("claimTask", res);
+    }
+
+    return res.json() as Promise<unknown>;
+  }
+
+
+  async releaseTask(taskId: string, agentLabel: string): Promise<{ ok: true; taskId: string }> {
+
+    const res = await fetch(`${taskUrl(taskId)}/reservation`, {
+      method: "DELETE",
+      headers: this.headers(),
+      body: JSON.stringify({ agentLabel }),
+    });
+
+    if (!res.ok) {
+      throw await this.taskError("releaseTask", res);
     }
 
     return { ok: true, taskId };
@@ -954,6 +1002,20 @@ export class CoreApiClient {
     }
 
     return res.json() as Promise<ToolApprovalState>;
+  }
+
+
+  private async taskError(operation: string, res: Response): Promise<Error> {
+
+    if (res.status === 409) {
+      const body = await res.json().catch(() => null) as { error?: unknown; message?: unknown } | null;
+
+      if (RESERVATION_ERRORS.includes(body?.error) && typeof body?.message === "string") {
+        return new Error(body.message);
+      }
+    }
+
+    return new Error(`core-api ${operation} failed: ${res.status}`);
   }
 
 

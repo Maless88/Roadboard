@@ -26,7 +26,7 @@ describe('TasksService.findAll', () => {
 
     const result = await service.findAll({ projectId: 'p1' });
 
-    expect(result).toEqual(fixtures);
+    expect(result).toEqual(fixtures.map((task) => ({ ...task, reservation: null })));
     const args = findMany.mock.calls[0][0] as Record<string, unknown>;
     expect(args.include).toBeDefined();
     expect(args.select).toBeUndefined();
@@ -68,7 +68,10 @@ describe('TasksService.findAll', () => {
     const result = await service.findAll({ projectId: 'p1', limit: 2 });
 
     expect(findMany.mock.calls[0][0]).toMatchObject({ take: 3 });
-    expect(result).toEqual({ items: [rows[0], rows[1]], nextCursor: 't2' });
+    expect(result).toEqual({
+      items: [{ ...rows[0], reservation: null }, { ...rows[1], reservation: null }],
+      nextCursor: 't2',
+    });
   });
 
 
@@ -78,7 +81,7 @@ describe('TasksService.findAll', () => {
 
     const result = await service.findAll({ projectId: 'p1', limit: 5 });
 
-    expect(result).toEqual({ items: rows, nextCursor: null });
+    expect(result).toEqual({ items: [{ id: 't1', reservation: null }], nextCursor: null });
   });
 
 
@@ -119,7 +122,10 @@ describe('TasksService.findAll', () => {
     expect(args.cursor).toEqual({ id: 't4' });
     expect(args.skip).toBe(1);
     expect(args.take).toBe(3);
-    expect(result).toEqual({ items: [rows[0], rows[1]], nextCursor: 't2' });
+    expect(result).toEqual({
+      items: [{ ...rows[0], reservation: null }, { ...rows[1], reservation: null }],
+      nextCursor: 't2',
+    });
   });
 
 
@@ -208,9 +214,13 @@ const MOCK_USER = {
 };
 
 
-function buildCreateService(existing: { id: string; projectId: string } | null) {
+function buildCreateService(existing: { id: string; projectId: string; [column: string]: unknown } | null) {
 
   const prisma = {
+    $transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>): Promise<unknown> => run(prisma)),
+    // Called as a tagged template: the statement, then the id and the project.
+    $queryRaw: vi.fn(async (_sql: unknown, id: string, projectId: string) =>
+      (existing?.id === id && existing.projectId === projectId ? [{ id }] : [])),
     task: {
       findUnique: vi.fn(async () => existing),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({
@@ -225,6 +235,7 @@ function buildCreateService(existing: { id: string; projectId: string } | null) 
         phaseId: data.phaseId,
         title: data.title,
       })),
+      delete: vi.fn(async () => existing),
       findMany: vi.fn(async () => []),
     },
     phase: { findMany: vi.fn(async () => []), update: vi.fn(async () => ({})) },
@@ -291,5 +302,139 @@ describe('TasksService.create with client-provided id', () => {
 
     expect(prisma.task.create).not.toHaveBeenCalled();
     expect(prisma.task.update).not.toHaveBeenCalled();
+  });
+});
+
+
+const RESERVED_TASK = {
+  id: 'task-1',
+  projectId: 'p1',
+  phaseId: 'ph1',
+  title: 'T',
+  status: 'todo',
+  reservedAt: new Date(Date.now() - 60_000),
+  reservedUntil: new Date(Date.now() + 60_000),
+  reservedByLabel: 'agent@spec',
+  reservedByUserId: 'u1',
+  reservedByTokenId: 'token-a',
+  reservedByToken: { name: 'Token A' },
+};
+
+const FREED = {
+  reservedAt: null, reservedUntil: null, reservedByLabel: null, reservedByUserId: null, reservedByTokenId: null,
+};
+
+const MCP_A = { ...MOCK_USER, source: 'mcp', mcpTokenId: 'token-a' };
+const MCP_B = { ...MOCK_USER, source: 'mcp', mcpTokenId: 'token-b' };
+
+type Write = (service: TasksService, user: unknown, status?: string) => Promise<unknown>;
+
+const update: Write = (service, user, status) => service.update('task-1', 'p1', { title: 'New', status } as never, user as never);
+const overwrite: Write = (service, user, status) => service.create(
+  { id: 'task-1', projectId: 'p1', phaseId: 'ph1', title: 'New', status } as never, user as never,
+);
+const remove: Write = (service, user) => service.delete('task-1', 'p1', undefined, user as never);
+
+
+describe.each([['update', update], ['overwriting create', overwrite], ['delete', remove]])('TasksService %s on a reserved task', (_name, write) => {
+
+  it.each([
+    ['another token', RESERVED_TASK],
+    ['any token when the token row is deleted', { ...RESERVED_TASK, reservedByTokenId: null, reservedByToken: null }],
+  ])('refuses %s and does nothing else', async (_case, row) => {
+
+    const { service, prisma, audit } = buildCreateService(row);
+
+    await expect(write(service, MCP_B)).rejects.toMatchObject({
+      status: 409,
+      response: { error: 'TASK_RESERVED', details: { agentLabel: 'agent@spec', until: row.reservedUntil } },
+    });
+
+    expect(prisma.task.update).not.toHaveBeenCalled();
+    expect(prisma.task.delete).not.toHaveBeenCalled();
+    expect(audit.recordForUser).not.toHaveBeenCalled();
+    expect(prisma.phase.findMany).not.toHaveBeenCalled();
+    expect(prisma.task.findMany).not.toHaveBeenCalled();
+  });
+
+
+  it.each([
+    ['the holder', MCP_A, RESERVED_TASK],
+    ['a web user', MOCK_USER, RESERVED_TASK],
+    ['another token once it expired', MCP_B, { ...RESERVED_TASK, reservedUntil: new Date(Date.now() - 1000) }],
+    ['another token when it is free', MCP_B, { ...RESERVED_TASK, ...FREED }],
+  ])('accepts %s', async (_case, user, row) => {
+
+    const { service, prisma, audit } = buildCreateService(row);
+
+    await write(service, user);
+
+    expect(prisma.task.update.mock.calls.length + prisma.task.delete.mock.calls.length).toBe(1);
+    expect(audit.recordForUser).toHaveBeenCalledOnce();
+  });
+
+
+  it('gives 404 without reading or writing a row it could not lock', async () => {
+
+    const { service, prisma } = buildCreateService(RESERVED_TASK);
+    prisma.$queryRaw.mockResolvedValue([]);
+    const lookups = write === overwrite ? 1 : 0;
+
+    await expect(write(service, MCP_A)).rejects.toMatchObject({ status: 404 });
+
+    expect(prisma.task.findUnique).toHaveBeenCalledTimes(lookups);
+    expect(prisma.task.update).not.toHaveBeenCalled();
+    expect(prisma.task.delete).not.toHaveBeenCalled();
+  });
+});
+
+
+describe.each<[string, Write]>([
+  ['update', update],
+  ['overwriting create', overwrite],
+  ['delete', remove],
+  ['reserve', (service) => service.reserve('task-1', 'p1', 'agent@spec', MCP_A as never)],
+  ['release', (service) => service.release('task-1', 'p1', 'agent@spec', MCP_A as never)],
+  ['forceRelease', (service) => service.forceRelease('task-1', 'p1', RESERVED_TASK.reservedAt, MOCK_USER as never)],
+])('TasksService %s when the id belongs to another project under the lock', (_name, write) => {
+
+  it('gives 404 and writes nothing', async () => {
+
+    const { service, prisma, audit } = buildCreateService({ ...RESERVED_TASK, projectId: 'other' });
+
+    if (write === overwrite) {
+      prisma.task.findUnique.mockResolvedValueOnce(RESERVED_TASK);
+    }
+
+    await expect(write(service, MCP_A)).rejects.toMatchObject({ status: 404 });
+
+    expect(prisma.task.update).not.toHaveBeenCalled();
+    expect(prisma.task.delete).not.toHaveBeenCalled();
+    expect(audit.recordForUser).not.toHaveBeenCalled();
+  });
+});
+
+
+describe.each([['update', update], ['overwriting create', overwrite]])('TasksService %s and closing', (_name, write) => {
+
+  it.each(['done', 'cancelled'])('%s frees the reservation in the same update', async (status) => {
+
+    const { service, prisma } = buildCreateService(RESERVED_TASK);
+
+    await write(service, MCP_A, status);
+
+    expect(prisma.task.update).toHaveBeenCalledOnce();
+    expect(prisma.task.update.mock.calls[0][0].data).toMatchObject({ status, ...FREED });
+  });
+
+
+  it.each([undefined, 'todo', 'in_progress', 'blocked'])('status %s does not touch the reservation', async (status) => {
+
+    const { service, prisma } = buildCreateService(RESERVED_TASK);
+
+    await write(service, MCP_A, status);
+
+    const { data } = prisma.task.update.mock.calls[0][0];
+    expect(Object.keys(data).filter((key) => key.startsWith('reserved'))).toEqual([]);
   });
 });

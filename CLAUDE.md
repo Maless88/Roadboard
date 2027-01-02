@@ -155,7 +155,7 @@ Environment: copy `.env.example` to `.env` at repo root. Key vars:
 apps/
   core-api          NestJS + Fastify, port 3001 — project/phase/task/memory/decision/codeflow/release CRUD
   auth-access       NestJS + Fastify, port 3002 — users, teams, sessions, MCP tokens, RBAC
-  mcp-service       MCP server (stdio + HTTP, port 3005) — 53 tools for AI agents (default `full` profile; selectable via `MCP_TOOL_PROFILE`: workflow=22, atlas=17, personal=13, full=53 — see docs/mcp-client-setup.md#tool-profiles)
+  mcp-service       MCP server (stdio + HTTP, port 3005) — 55 tools for AI agents (default `full` profile; selectable via `MCP_TOOL_PROFILE`: workflow=24, atlas=17, personal=13, full=55 — see docs/mcp-client-setup.md#tool-profiles)
   web-app           Next.js 15, port 3000 — frontend dashboard, Atlas, settings
   worker-jobs       NestJS + BullMQ + Redis, port 3003 — async background jobs
   local-sync-bridge NestJS + SQLite, port 3004 — offline-first journal with sync engine

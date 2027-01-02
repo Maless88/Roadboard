@@ -45,10 +45,12 @@ describe("MCP transport profiles", () => {
       const names = listed.tools.map((tool) => tool.name);
 
       expect(names).toContain("create_task");
+      expect(names).toContain("claim_task");
+      expect(names).toContain("release_task");
       expect(names).toContain("get_architecture_map");
       expect(names).toContain("link_task_to_node");
       expect(names).not.toContain("read_inbox");
-      expect(names).toHaveLength(22);
+      expect(names).toHaveLength(24);
 
       const result = await client.callTool({ name: "read_inbox", arguments: {} }) as {
         isError?: boolean;
@@ -72,7 +74,7 @@ describe("MCP transport profiles", () => {
     try {
       const listed = await client.listTools();
 
-      expect(listed.tools).toHaveLength(53);
+      expect(listed.tools).toHaveLength(55);
     } finally {
       await client.close();
       await server.close();
