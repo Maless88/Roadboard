@@ -16,31 +16,29 @@ async function main() {
 
   const defaultPassword = await hashPassword(rawPassword);
 
-  // Idempotent bootstrap: never attempt an INSERT when the admin already exists.
-  // Prisma upsert compiles to INSERT ... ON CONFLICT (username), whose arbiter
-  // does NOT cover the unique `email`, so re-seeding an existing admin raised
-  // P2002 on email. Match by username OR email, then create only if absent.
-  const existingAdmin = await prisma.user.findFirst({
-    where: { OR: [{ username: 'admin' }, { email: 'admin@roadboard.dev' }] },
-  });
+  // Username first, default email only as a fallback; existing accounts are used as they are.
+  // No upsert: its ON CONFLICT (username) does not cover the unique `email`.
+  const existing =
+    (await prisma.user.findUnique({ where: { username: 'admin' } })) ??
+    (await prisma.user.findUnique({ where: { email: 'admin@roadboard.dev' } }));
 
-  const admin = existingAdmin
-    ? existingAdmin.role === 'admin'
-      ? existingAdmin
-      : await prisma.user.update({
-          where: { id: existingAdmin.id },
-          data: { role: 'admin' },
-        })
-    : await prisma.user.create({
-        data: {
-          username: 'admin',
-          displayName: 'Admin',
-          email: 'admin@roadboard.dev',
-          password: defaultPassword,
-          role: 'admin',
-          status: 'active',
-        },
-      });
+  if (existing && existing.role !== 'admin') {
+    console.warn('Administrator setup skipped: no account was changed.');
+    return;
+  }
+
+  const admin =
+    existing ??
+    (await prisma.user.create({
+      data: {
+        username: 'admin',
+        displayName: 'Admin',
+        email: 'admin@roadboard.dev',
+        password: defaultPassword,
+        role: 'admin',
+        status: 'active',
+      },
+    }));
 
   console.log(`Created admin user: ${admin.username}`);
 

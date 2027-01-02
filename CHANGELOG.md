@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Teams: deleting a team also removes its project grants
 - Project collaborators are managed by the project owner or by a project admin
 - Account status is changed only by an administrator, and is applied at sign-in and on sessions
+- Database seed: existing accounts keep their role; the administrator setup is skipped with a warning when the account found is not an administrator
 - auth-access, core-api and web-app must be released together
 - Web app: a failed or rejected task status change or delete shows a translated message; toast colours are readable in the light theme
 
